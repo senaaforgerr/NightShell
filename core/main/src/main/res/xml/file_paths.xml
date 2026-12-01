@@ -3,4 +3,10 @@
     <external-path
         name="external_files"
         path="." />
+    <files-path
+        name="app_files"
+        path="." />
+    <root-path
+        name="root"
+        path="." />
 </paths>

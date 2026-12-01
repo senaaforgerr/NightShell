@@ -24,12 +24,18 @@ object TerminalUtils {
     }
 
     fun init(context: Context) {
+        typeface = runCatching {
+            Typeface.createFromAsset(context.assets, BUNDLED_FONT)
+        }.getOrDefault(Typeface.MONOSPACE)
+
         val fontFile = context.filesDir.child("font.ttf")
         if (fontFile.exists() && fontFile.canRead()) {
-            typeface = Typeface.createFromFile(fontFile)
+            typeface = runCatching { Typeface.createFromFile(fontFile) }.getOrDefault(typeface)
         }
         hasCustomBackground.value = context.filesDir.child("background").exists()
     }
+
+    const val BUNDLED_FONT = "fonts/JetBrainsMonoNerdFontMono-Regular.ttf"
 
     fun getViewColor(): Int = if (darkText.value) Color.BLACK else Color.WHITE
 
