@@ -193,7 +193,7 @@ class FileManagerViewModel(application: Application) : AndroidViewModel(applicat
         val pending = clipboard ?: return
         val started = engine.start(
             viewModelScope,
-            OperationRequest.Copy(pending.files, path.file, pending.move),
+            OperationRequest.Copy(pending.files, path.file(getApplication()), pending.move),
             ::askConflict
         )
         if (!started) {
@@ -226,7 +226,7 @@ class FileManagerViewModel(application: Application) : AndroidViewModel(applicat
     fun createFile(name: String) {
         if (!engine.start(
                 viewModelScope,
-                OperationRequest.CreateFile(path.file, name),
+                OperationRequest.CreateFile(path.file(getApplication()), name),
                 ::askConflict
             )
         ) {
@@ -237,7 +237,7 @@ class FileManagerViewModel(application: Application) : AndroidViewModel(applicat
     fun createFolder(name: String) {
         if (!engine.start(
                 viewModelScope,
-                OperationRequest.CreateFolder(path.file, name),
+                OperationRequest.CreateFolder(path.file(getApplication()), name),
                 ::askConflict
             )
         ) {

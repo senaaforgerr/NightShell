@@ -55,9 +55,9 @@ data class OperationOutcome(val message: String, val success: Boolean)
 sealed interface UndoAction {
     val label: String
 
-    data class MoveBack(val label: String, val pairs: List<Pair<File, File>>) : UndoAction
-    data class DeleteCreated(val label: String, val paths: List<File>) : UndoAction
-    data class RestoreTrash(val label: String, val ids: List<String>) : UndoAction
+    data class MoveBack(override val label: String, val pairs: List<Pair<File, File>>) : UndoAction
+    data class DeleteCreated(override val label: String, val paths: List<File>) : UndoAction
+    data class RestoreTrash(override val label: String, val ids: List<String>) : UndoAction
 }
 
 sealed interface OperationRequest {
