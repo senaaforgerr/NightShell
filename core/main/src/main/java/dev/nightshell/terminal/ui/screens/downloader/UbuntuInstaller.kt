@@ -376,9 +376,11 @@ object UbuntuInstaller {
         }
         writeFailure?.let { InstallLog.error("writing to tar failed", it) }
 
+        val text = (tarOutput + "\n" + (writeFailure?.message ?: "")).lowercase(Locale.ROOT)
+        val outOfSpace = text.contains("no space left") || text.contains("enospc")
+        if (!outOfSpace) ensureCoreutils(rootfs)
+
         if (exit != 0 || writeFailure != null) {
-            val text = (tarOutput + "\n" + (writeFailure?.message ?: "")).lowercase(Locale.ROOT)
-            val outOfSpace = text.contains("no space left") || text.contains("enospc")
             // Toybox keeps extracting after a single bad entry and still exits non-zero,
             // so a usable tree wins over the exit code, unless the disk filled up.
             if (!outOfSpace && hasRootfs(rootfs)) {
@@ -388,12 +390,108 @@ object UbuntuInstaller {
             rootfs.deleteRecursively()
             throw classifyExtractionFailure(tarOutput, writeFailure)
         }
+
+        if (!hasRootfs(rootfs)) {
+            InstallLog.error("rootfs incomplete after extraction: ${coreutilsState(rootfs)}")
+            rootfs.deleteRecursively()
+            throw InstallException(InstallError.CORRUPT, detail = "incomplete rootfs")
+        }
+    }
+
+    /**
+     * Ubuntu 26.04 ships coreutils as one multicall binary with 114 applets hardlinked
+     * into usr/lib/cargo/bin/coreutils. Some devices refuse those hardlinks, which
+     * leaves every applet (ls, readlink, uname, mkdir, ...) dangling while the rest of
+     * the tree is fine. Rebuild whatever is missing from usr/bin/coreutils.
+     */
+    private fun ensureCoreutils(rootfs: File): Int {
+        val coreutils = File(rootfs, "usr/bin/coreutils")
+        if (!coreutils.isFile) return 0
+        val farm = File(rootfs, "usr/lib/cargo/bin/coreutils")
+        val before = farm.list()?.size ?: 0
+        var repaired = 0
+
+        for (dir in listOf("usr/bin", "usr/sbin")) {
+            val names = File(rootfs, dir).list() ?: continue
+            for (name in names) {
+                val entry = File(rootfs, dir, name)
+                if (entry.exists()) continue
+                val link = try {
+                    Os.readlink(entry.absolutePath)
+                } catch (_: Exception) {
+                    null
+                } ?: continue
+                if (!link.contains("/lib/cargo/bin/coreutils/")) continue
+                val dest = File(farm, link.substringAfterLast('/'))
+                if (dest.exists()) continue
+                if (createApplet(coreutils, dest)) repaired++
+            }
+        }
+
+        for (name in farm.list() ?: emptyArray()) {
+            val applet = File(rootfs, "usr/bin", name)
+            if (applet.exists()) continue
+            try {
+                Os.symlink("../lib/cargo/bin/coreutils/$name", applet.absolutePath)
+                repaired++
+            } catch (_: Exception) {
+            }
+        }
+
+        val after = farm.list()?.size ?: 0
+        InstallLog.info("coreutils farm=$before->$after repaired=$repaired")
+        return repaired
+    }
+
+    private fun createApplet(coreutils: File, dest: File): Boolean {
+        dest.parentFile?.mkdirs()
+        return try {
+            Os.link(coreutils.absolutePath, dest.absolutePath)
+            true
+        } catch (_: Exception) {
+            try {
+                // Relative so it resolves both on the host and inside proot.
+                Os.symlink("../../../../bin/coreutils", dest.absolutePath)
+                true
+            } catch (_: Exception) {
+                false
+            }
+        }
+    }
+
+    private fun coreutilsState(rootfs: File): String {
+        val farm = File(rootfs, "usr/lib/cargo/bin/coreutils")
+        return "coreutils=${File(rootfs, "usr/bin/coreutils").isFile} " +
+            "farm=${farm.list()?.size ?: 0} " +
+            "readlink=${File(rootfs, "usr/bin/readlink").exists()} " +
+            "uname=${File(rootfs, "usr/bin/uname").exists()}"
     }
 
     private fun hasRootfs(rootfs: File): Boolean = try {
-        File(rootfs, "etc/os-release").isFile && File(rootfs, "bin/bash").exists()
+        File(rootfs, "etc/os-release").isFile &&
+            File(rootfs, "bin/bash").exists() &&
+            File(rootfs, "usr/bin/coreutils").isFile &&
+            File(rootfs, "usr/bin/readlink").exists() &&
+            File(rootfs, "usr/bin/uname").exists()
     } catch (_: Exception) {
         false
+    }
+
+    /** Repairs a rootfs installed by an older build that skipped the coreutils applets. */
+    suspend fun repair(context: Context) = withContext(Dispatchers.IO) {
+        val rootfs = File(context.filesDir.parentFile, "local/${Rootfs.ROOTFS_DIR}")
+        if (!File(rootfs, Rootfs.MARKER_NAME).isFile) return@withContext
+        if (File(rootfs, "usr/bin/readlink").exists() &&
+            File(rootfs, "usr/bin/uname").exists()
+        ) {
+            return@withContext
+        }
+
+        InstallLog.reset()
+        logEnvironment(context)
+        InstallLog.warn("coreutils applets missing, repairing: ${coreutilsState(rootfs)}")
+        ensureCoreutils(rootfs)
+        InstallLog.info("repair finished: ${coreutilsState(rootfs)}")
     }
 
     private fun classifyExtractionFailure(output: String, cause: IOException?): InstallException {
