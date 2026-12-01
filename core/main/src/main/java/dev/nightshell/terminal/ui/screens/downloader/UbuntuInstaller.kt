@@ -412,9 +412,10 @@ object UbuntuInstaller {
         var repaired = 0
 
         for (dir in listOf("usr/bin", "usr/sbin")) {
-            val names = File(rootfs, dir).list() ?: continue
+            val parent = File(rootfs, dir)
+            val names = parent.list() ?: continue
             for (name in names) {
-                val entry = File(rootfs, dir, name)
+                val entry = File(parent, name)
                 if (entry.exists()) continue
                 val link = try {
                     Os.readlink(entry.absolutePath)
@@ -428,8 +429,9 @@ object UbuntuInstaller {
             }
         }
 
+        val bin = File(rootfs, "usr/bin")
         for (name in farm.list() ?: emptyArray()) {
-            val applet = File(rootfs, "usr/bin", name)
+            val applet = File(bin, name)
             if (applet.exists()) continue
             try {
                 Os.symlink("../lib/cargo/bin/coreutils/$name", applet.absolutePath)
