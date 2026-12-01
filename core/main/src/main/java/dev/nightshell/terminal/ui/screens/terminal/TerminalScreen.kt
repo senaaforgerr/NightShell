@@ -63,7 +63,7 @@ fun TerminalScreen(
     val sessionBinder = mainViewModel.sessionBinder
 
     LaunchedEffect(sessionBinder) {
-        sessionBinder?.getService()?.refreshSessionStatus()
+        sessionBinder?.refreshSessionStatus()
     }
 
     LaunchedEffect(isDarkActive) {
