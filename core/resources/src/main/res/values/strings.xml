@@ -134,7 +134,6 @@
     <string name="copy">Copy</string>
     <string name="cut">Cut</string>
     <string name="paste">Paste</string>
-    <string name="rename">Rename</string>
     <string name="delete">Delete</string>
     <string name="properties">Properties</string>
     <string name="new_file">New file</string>
@@ -149,7 +148,6 @@
     <string name="restore">Restore</string>
     <string name="empty_trash">Empty trash</string>
     <string name="undo">Undo</string>
-    <string name="cancel">Cancel</string>
     <string name="ok">OK</string>
     <string name="save">Save</string>
     <string name="save_as">Save as</string>
