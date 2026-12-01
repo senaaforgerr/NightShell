@@ -69,6 +69,9 @@
     <string name="setup_network_error">No internet connection. Check your network and tap Retry.</string>
     <string name="setup_storage_error">Not enough storage space. Free up space and tap Retry.</string>
     <string name="setup_corrupt_error">The Ubuntu image is corrupted. Tap Retry to download it again.</string>
+    <string name="setup_log_title">Setup log</string>
+    <string name="setup_copy_log">Copy log</string>
+    <string name="setup_log_copied">Copied</string>
     <string name="setup_http_error">Download failed (HTTP %1$d). Tap Retry.</string>
     <string name="setup_unsupported_error">This device architecture is not supported: %1$s</string>
     <string name="retry">Retry</string>

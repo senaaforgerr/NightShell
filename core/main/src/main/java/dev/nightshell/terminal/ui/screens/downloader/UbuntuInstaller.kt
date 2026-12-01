@@ -3,6 +3,7 @@ package dev.nightshell.terminal.ui.screens.downloader
 import android.content.Context
 import android.os.Build
 import android.system.Os
+import dev.nightshell.terminal.BuildConfig
 import dev.nightshell.terminal.ui.screens.terminal.Rootfs
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
@@ -62,12 +63,16 @@ object UbuntuInstaller {
     private const val CONNECT_TIMEOUT_MS = 20_000
     private const val READ_TIMEOUT_MS = 30_000
     private const val BUFFER_SIZE = 64 * 1024
+    private const val DOWNLOAD_ATTEMPTS = 2
 
     private val installMutex = Mutex()
 
     suspend fun install(context: Context, onPhase: (InstallPhase) -> Unit) = installMutex.withLock {
         withContext(Dispatchers.IO) {
             if (Rootfs.isRootfsInstalled(context)) return@withContext
+
+            InstallLog.reset()
+            logEnvironment(context)
 
             val rootfs = File(context.filesDir.parentFile, "local/${Rootfs.ROOTFS_DIR}")
             val archive = File(context.filesDir, Rootfs.ARCHIVE_NAME)
@@ -78,20 +83,50 @@ object UbuntuInstaller {
             partial.delete()
 
             val free = context.filesDir.usableSpace
+            InstallLog.info("rootfs=$rootfs free=${formatBytes(free)}")
             if (free in 1L until MIN_FREE_BYTES) {
+                InstallLog.error("not enough space, need ${formatBytes(MIN_FREE_BYTES)}")
                 throw InstallException(InstallError.STORAGE)
             }
 
             val arch = resolveArch()
+            InstallLog.info("arch=$arch")
             onPhase(InstallPhase.Preparing)
 
-            val url = downloadWithFallback(arch, partial, archive, onPhase)
-            verifyChecksum(url, archive, onPhase)
+            var verified = false
+            for (attempt in 1..DOWNLOAD_ATTEMPTS) {
+                val url = downloadWithFallback(arch, partial, archive, onPhase)
+                verified = verifyChecksum(url, archive, onPhase)
+                if (verified) break
+                InstallLog.warn("checksum mismatch, attempt $attempt of $DOWNLOAD_ATTEMPTS")
+                if (attempt < DOWNLOAD_ATTEMPTS) onPhase(InstallPhase.Preparing)
+            }
+            if (!verified) {
+                throw InstallException(InstallError.CORRUPT, detail = "sha256 mismatch")
+            }
+
             extract(archive, rootfs, onPhase)
             configure(rootfs, arch)
 
             archive.delete()
+            InstallLog.info("install finished")
         }
+    }
+
+    private fun logEnvironment(context: Context) {
+        InstallLog.info(
+            "setup start build=${BuildConfig.GIT_SHORT_COMMIT_HASH} device=${Build.MODEL} " +
+                "android=${Build.VERSION.RELEASE}(${Build.VERSION.SDK_INT}) " +
+                "abi=${Build.SUPPORTED_ABIS.joinToString(",")} mode=${Rootfs.execMode.value}"
+        )
+        InstallLog.info("files=${context.filesDir.absolutePath}")
+    }
+
+    private fun formatBytes(bytes: Long): String = when {
+        bytes >= 1024L * 1024 * 1024 ->
+            String.format(Locale.ROOT, "%.1f GiB", bytes / (1024.0 * 1024 * 1024))
+        bytes >= 1024L * 1024 -> String.format(Locale.ROOT, "%.1f MiB", bytes / (1024.0 * 1024))
+        else -> "$bytes B"
     }
 
     private fun resolveArch(): String {
@@ -118,6 +153,7 @@ object UbuntuInstaller {
             } catch (e: InstallException) {
                 val retryable = e.error == InstallError.HTTP &&
                     (e.httpCode == 403 || e.httpCode == 404 || e.httpCode == 410)
+                InstallLog.warn("download failed url=$url error=${e.error} http=${e.httpCode}")
                 if (!retryable) throw e
                 lastCode = e.httpCode
             }
@@ -132,14 +168,18 @@ object UbuntuInstaller {
         onPhase: (InstallPhase) -> Unit,
     ) {
         var connection: HttpURLConnection? = null
+        val started = System.currentTimeMillis()
         try {
+            InstallLog.info("download start url=$url")
             connection = open(url)
             val code = connection.responseCode
             if (code !in 200..299) {
+                InstallLog.error("download http $code")
                 throw InstallException(InstallError.HTTP, httpCode = code)
             }
 
             val total = connection.contentLengthLong
+            InstallLog.info("download http=$code length=$total")
             var lastPercent = -1
             connection.inputStream.use { input ->
                 FileOutputStream(partial).use { output ->
@@ -159,8 +199,12 @@ object UbuntuInstaller {
                         }
                     }
                     if (total > 0 && downloaded != total) {
+                        InstallLog.error("download truncated, got $downloaded of $total")
                         throw IOException("Truncated download")
                     }
+                    InstallLog.info(
+                        "download done bytes=$downloaded in ${System.currentTimeMillis() - started} ms"
+                    )
                 }
             }
 
@@ -172,6 +216,7 @@ object UbuntuInstaller {
             partial.delete()
             throw e
         } catch (e: IOException) {
+            InstallLog.error("download io error", e)
             partial.delete()
             throw mapIoError(e)
         } finally {
@@ -200,21 +245,29 @@ object UbuntuInstaller {
         return InstallException(error, cause = e)
     }
 
-    private fun verifyChecksum(url: String, archive: File, onPhase: (InstallPhase) -> Unit) {
+    private fun verifyChecksum(url: String, archive: File, onPhase: (InstallPhase) -> Unit): Boolean {
         val fileName = url.substringAfterLast('/')
         val sumsUrl = url.substringBeforeLast('/') + "/SHA256SUMS"
         val expected = try {
             fetchChecksum(sumsUrl, fileName)
-        } catch (_: IOException) {
+        } catch (e: IOException) {
+            InstallLog.warn("SHA256SUMS unavailable: ${e.message}")
             null
         }
-        if (expected == null) return
+        if (expected == null) {
+            InstallLog.warn("no SHA256SUMS entry for $fileName, verification skipped")
+            return true
+        }
 
         onPhase(InstallPhase.Verifying)
-        if (!sha256(archive).equals(expected, ignoreCase = true)) {
+        val actual = sha256(archive)
+        val match = actual.equals(expected, ignoreCase = true)
+        InstallLog.info("sha256 expected=$expected actual=$actual match=$match")
+        if (!match) {
             archive.delete()
-            throw InstallException(InstallError.CORRUPT)
+            return false
         }
+        return true
     }
 
     private fun fetchChecksum(url: String, fileName: String): String? {
@@ -252,13 +305,17 @@ object UbuntuInstaller {
 
     private fun extract(archive: File, rootfs: File, onPhase: (InstallPhase) -> Unit) {
         rootfs.mkdirs()
+        val tar = tarBinary()
+        InstallLog.info("extract start tar=$tar archive=${archive.length()} B")
         val process = try {
-            ProcessBuilder(tarBinary(), "-x", "-C", rootfs.absolutePath, "-f", "-")
+            ProcessBuilder(tar, "-x", "-C", rootfs.absolutePath, "-f", "-")
                 .redirectErrorStream(true)
                 .start()
         } catch (e: IOException) {
+            InstallLog.error("cannot start $tar", e)
             throw InstallException(InstallError.UNKNOWN, detail = e.message, cause = e)
         }
+        val started = System.currentTimeMillis()
 
         val tail = ArrayDeque<String>()
         val drainer = Thread {
@@ -267,7 +324,7 @@ object UbuntuInstaller {
                     lines.forEach { line ->
                         synchronized(tail) {
                             tail.addLast(line)
-                            if (tail.size > 40) tail.removeFirst()
+                            if (tail.size > 80) tail.removeFirst()
                         }
                     }
                 }
@@ -311,12 +368,32 @@ object UbuntuInstaller {
 
         val exit = process.waitFor()
         drainer.join(2_000)
+        InstallLog.info("extract exit=$exit in ${System.currentTimeMillis() - started} ms")
+
+        val tarOutput = synchronized(tail) { tail.joinToString("\n") }
+        if (tarOutput.isNotBlank()) {
+            tarOutput.lineSequence().forEach { InstallLog.info("tar: $it") }
+        }
+        writeFailure?.let { InstallLog.error("writing to tar failed", it) }
 
         if (exit != 0 || writeFailure != null) {
-            val output = synchronized(tail) { tail.joinToString("\n") }
+            val text = (tarOutput + "\n" + (writeFailure?.message ?: "")).lowercase(Locale.ROOT)
+            val outOfSpace = text.contains("no space left") || text.contains("enospc")
+            // Toybox keeps extracting after a single bad entry and still exits non-zero,
+            // so a usable tree wins over the exit code, unless the disk filled up.
+            if (!outOfSpace && hasRootfs(rootfs)) {
+                InstallLog.warn("tar reported errors but the rootfs is usable, continuing")
+                return
+            }
             rootfs.deleteRecursively()
-            throw classifyExtractionFailure(output, writeFailure)
+            throw classifyExtractionFailure(tarOutput, writeFailure)
         }
+    }
+
+    private fun hasRootfs(rootfs: File): Boolean = try {
+        File(rootfs, "etc/os-release").isFile && File(rootfs, "bin/bash").exists()
+    } catch (_: Exception) {
+        false
     }
 
     private fun classifyExtractionFailure(output: String, cause: IOException?): InstallException {
@@ -326,7 +403,9 @@ object UbuntuInstaller {
         } else {
             InstallError.CORRUPT
         }
-        return InstallException(error, cause = cause)
+        val detail = output.lineSequence().lastOrNull { it.isNotBlank() }?.take(160)
+        InstallLog.error("extract failed: ${detail ?: cause?.message ?: "no output"}")
+        return InstallException(error, detail = detail, cause = cause)
     }
 
     private fun configure(rootfs: File, arch: String) {
@@ -347,17 +426,24 @@ object UbuntuInstaller {
 
         val osRelease = File(rootfs, "etc/os-release")
         val bash = File(rootfs, "bin/bash")
-        val valid = try {
-            osRelease.isFile && bash.exists() && osRelease.readText().contains("Ubuntu")
+        val osReleaseOk = osRelease.isFile
+        val bashOk = bash.exists()
+        val ubuntuOk = osReleaseOk && try {
+            osRelease.readText().contains("Ubuntu")
         } catch (_: IOException) {
             false
         }
-        if (!valid) {
+        InstallLog.info("configure os-release=$osReleaseOk bash=$bashOk ubuntu=$ubuntuOk")
+        if (!(osReleaseOk && bashOk && ubuntuOk)) {
             rootfs.deleteRecursively()
-            throw InstallException(InstallError.CORRUPT)
+            throw InstallException(
+                InstallError.CORRUPT,
+                detail = "os-release=$osReleaseOk bash=$bashOk ubuntu=$ubuntuOk",
+            )
         }
 
         File(rootfs, Rootfs.MARKER_NAME).writeText("ubuntu-base 26.04 $arch\n")
+        InstallLog.info("configure done")
     }
 
     private fun tarBinary(): String =

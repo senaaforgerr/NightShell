@@ -1,8 +1,16 @@
 package dev.nightshell.terminal.ui.screens.downloader
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.os.Handler
 import android.os.Looper
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -12,10 +20,13 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import dev.nightshell.resources.strings
 import dev.nightshell.terminal.ui.screens.terminal.ExecMode
 import dev.nightshell.terminal.ui.screens.terminal.Rootfs
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import java.io.File
 
@@ -117,7 +128,8 @@ fun SetupScreen(modifier: Modifier = Modifier) {
         )
     }
 
-    Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+    BoxWithConstraints(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        val logMaxHeight = (maxHeight * 0.24f).coerceIn(80.dp, 200.dp)
         Column(
             modifier = Modifier.padding(horizontal = 24.dp),
             horizontalAlignment = Alignment.CenterHorizontally
@@ -149,23 +161,103 @@ fun SetupScreen(modifier: Modifier = Modifier) {
 
                 is SetupState.Installing -> InstallProgress(current.phase)
 
-                is SetupState.Failed -> Column(
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    Text(
-                        text = stringResource(strings.setup_error_title),
-                        style = MaterialTheme.typography.titleMedium
-                    )
-                    Text(
-                        text = installErrorMessage(current.error),
-                        color = MaterialTheme.colorScheme.error,
-                        style = MaterialTheme.typography.bodyMedium,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.padding(top = 8.dp)
-                    )
-                    Spacer(modifier = Modifier.height(16.dp))
-                    Button(onClick = { attempt++ }) {
-                        Text(stringResource(strings.retry))
+                is SetupState.Failed -> {
+                    val log = remember(current.error) {
+                        InstallLog.dump().ifBlank { current.error.stackTraceToString().take(2_000) }
+                    }
+                    val logScroll = rememberScrollState()
+                    var copied by remember { mutableStateOf(false) }
+
+                    LaunchedEffect(log) {
+                        snapshotFlow { logScroll.maxValue }.first { it > 0 }
+                        logScroll.scrollTo(logScroll.maxValue)
+                    }
+                    LaunchedEffect(copied) {
+                        if (copied) {
+                            delay(1_600)
+                            copied = false
+                        }
+                    }
+
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = stringResource(strings.setup_error_title),
+                            style = MaterialTheme.typography.titleMedium
+                        )
+                        Text(
+                            text = installErrorMessage(current.error),
+                            color = MaterialTheme.colorScheme.error,
+                            style = MaterialTheme.typography.bodyMedium,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.padding(top = 8.dp)
+                        )
+                        current.error.detail?.takeIf { it.isNotBlank() }?.let { detail ->
+                            Text(
+                                text = detail,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                style = MaterialTheme.typography.bodySmall.copy(
+                                    fontFamily = FontFamily.Monospace
+                                ),
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier.padding(top = 4.dp)
+                            )
+                        }
+
+                        Text(
+                            text = stringResource(strings.setup_log_title),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            style = MaterialTheme.typography.bodySmall,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 16.dp, bottom = 8.dp)
+                        )
+                        Surface(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(max = logMaxHeight),
+                            shape = RoundedCornerShape(8.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainerLow,
+                            border = BorderStroke(
+                                1.dp,
+                                MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f)
+                            )
+                        ) {
+                            SelectionContainer {
+                                Text(
+                                    text = log,
+                                    modifier = Modifier
+                                        .verticalScroll(logScroll)
+                                        .padding(12.dp),
+                                    style = MaterialTheme.typography.bodySmall.copy(
+                                        fontFamily = FontFamily.Monospace,
+                                        lineHeight = 16.sp
+                                    ),
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.padding(top = 16.dp)
+                        ) {
+                            TextButton(onClick = {
+                                copyLog(context, log)
+                                copied = true
+                            }) {
+                                Text(
+                                    stringResource(
+                                        if (copied) strings.setup_log_copied else strings.setup_copy_log
+                                    )
+                                )
+                            }
+                            Button(onClick = { attempt++ }) {
+                                Text(stringResource(strings.retry))
+                            }
+                        }
                     }
                 }
 
@@ -224,6 +316,11 @@ private fun InstallProgress(phase: InstallPhase) {
             LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
         }
     }
+}
+
+private fun copyLog(context: Context, log: String) {
+    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+    clipboard.setPrimaryClip(ClipData.newPlainText("NightShell setup log", log))
 }
 
 @Composable
