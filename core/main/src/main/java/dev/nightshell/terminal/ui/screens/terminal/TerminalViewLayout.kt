@@ -51,11 +51,6 @@ fun TerminalViewLayout(
                     val client = TerminalBackEnd(mainActivity, sessionBinder)
                     setTerminalViewClient(client)
 
-                    sessionBinder.getSession(service.currentSession.value.first)?.let { session ->
-                        session.updateTerminalSessionClient(client)
-                        attachSession(session)
-                    }
-
                     post {
                         val color = TerminalUtils.getViewColor()
                         val bgColor = TerminalUtils.getBackgroundColor()
@@ -82,10 +77,14 @@ fun TerminalViewLayout(
             update = { view ->
                 val color = TerminalUtils.getViewColor()
                 val bgColor = TerminalUtils.getBackgroundColor()
-                view.mEmulator?.mColors?.mCurrentColors?.apply {
-                    set(256, color)
-                    set(257, bgColor)
-                    set(258, color)
+                view.mEmulator?.mColors?.mCurrentColors?.let { current ->
+                    if (current.size > 258 &&
+                        (current[256] != color || current[257] != bgColor || current[258] != color)
+                    ) {
+                        current[256] = color
+                        current[257] = bgColor
+                        current[258] = color
+                    }
                 }
             },
             onRelease = { view ->

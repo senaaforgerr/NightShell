@@ -9,6 +9,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import dev.nightshell.resources.strings
@@ -97,56 +98,79 @@ fun SetupScreen(modifier: Modifier = Modifier) {
     if (showExecModeDialog) {
         AlertDialog(
             onDismissRequest = { },
-            title = { Text("Root Access Detected") },
+            title = { Text(stringResource(strings.setup_root_title)) },
             text = {
-                Text("Root access was found. Run the terminal with chroot (faster, requires root for every session) or proot (no root required, slightly slower)? You can change this later in Settings.")
+                Text(stringResource(strings.setup_root_message))
             },
             confirmButton = {
                 TextButton(onClick = {
                     Rootfs.setExecMode(ExecMode.CHROOT)
                     showExecModeDialog = false
-                }) { Text("Chroot") }
+                }) { Text(stringResource(strings.setup_chroot)) }
             },
             dismissButton = {
                 TextButton(onClick = {
                     Rootfs.setExecMode(ExecMode.PROOT)
                     showExecModeDialog = false
-                }) { Text("Proot") }
+                }) { Text(stringResource(strings.setup_proot)) }
             }
         )
     }
 
     Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        when (val current = state) {
-            SetupState.CheckingRoot -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(
-                    text = stringResource(strings.setup_checking_root),
-                    style = MaterialTheme.typography.bodyLarge,
-                    textAlign = TextAlign.Center
-                )
-                Spacer(modifier = Modifier.height(16.dp))
-                CircularProgressIndicator()
-            }
+        Column(
+            modifier = Modifier.padding(horizontal = 24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Text(
+                text = "NightShell",
+                style = MaterialTheme.typography.headlineMedium
+            )
+            Text(
+                text = stringResource(strings.ubuntu_title),
+                style = MaterialTheme.typography.labelMedium.copy(
+                    fontFamily = FontFamily.Monospace
+                ),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 4.dp)
+            )
+            Spacer(modifier = Modifier.height(32.dp))
 
-            is SetupState.Installing -> InstallProgress(current.phase)
-
-            is SetupState.Failed -> Column(
-                modifier = Modifier.padding(24.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                Text(
-                    text = installErrorMessage(current.error),
-                    color = MaterialTheme.colorScheme.error,
-                    style = MaterialTheme.typography.bodyLarge,
-                    textAlign = TextAlign.Center
-                )
-                Spacer(modifier = Modifier.height(16.dp))
-                Button(onClick = { attempt++ }) {
-                    Text(stringResource(strings.retry))
+            when (val current = state) {
+                SetupState.CheckingRoot -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(
+                        text = stringResource(strings.setup_checking_root),
+                        style = MaterialTheme.typography.bodyLarge,
+                        textAlign = TextAlign.Center
+                    )
+                    Spacer(modifier = Modifier.height(16.dp))
+                    CircularProgressIndicator()
                 }
-            }
 
-            SetupState.Ready -> CircularProgressIndicator()
+                is SetupState.Installing -> InstallProgress(current.phase)
+
+                is SetupState.Failed -> Column(
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Text(
+                        text = stringResource(strings.setup_error_title),
+                        style = MaterialTheme.typography.titleMedium
+                    )
+                    Text(
+                        text = installErrorMessage(current.error),
+                        color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.bodyMedium,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.padding(top = 8.dp)
+                    )
+                    Spacer(modifier = Modifier.height(16.dp))
+                    Button(onClick = { attempt++ }) {
+                        Text(stringResource(strings.retry))
+                    }
+                }
+
+                SetupState.Ready -> CircularProgressIndicator()
+            }
         }
     }
 }

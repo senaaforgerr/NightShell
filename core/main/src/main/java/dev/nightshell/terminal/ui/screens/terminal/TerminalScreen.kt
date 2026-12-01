@@ -1,6 +1,5 @@
 package dev.nightshell.terminal.ui.screens.terminal
 
-import android.content.res.Configuration
 import android.graphics.BitmapFactory
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
@@ -26,6 +25,7 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -68,15 +68,20 @@ fun TerminalScreen(
 
     LaunchedEffect(isDarkActive) {
         withContext(Dispatchers.IO) {
-            if (context.filesDir.child("background").exists().not()) {
+            val backgroundFile = context.filesDir.child("background")
+            if (backgroundFile.exists().not()) {
                 TerminalUtils.darkText.value = !isDarkActive
                 TerminalUtils.hasCustomBackground.value = false
             } else {
                 TerminalUtils.hasCustomBackground.value = true
                 if (terminalViewModel.bitmap == null) {
-                    BitmapFactory.decodeFile(context.filesDir.child("background").absolutePath)?.asImageBitmap()?.let {
-                        terminalViewModel.bitmap = it
-                    }
+                    val maxDimension = maxOf(
+                        context.resources.displayMetrics.widthPixels,
+                        context.resources.displayMetrics.heightPixels
+                    )
+                    decodeBackground(backgroundFile.absolutePath, maxDimension)
+                        ?.asImageBitmap()
+                        ?.let { terminalViewModel.bitmap = it }
                 }
             }
         }
@@ -138,7 +143,6 @@ fun TerminalScreen(
                     TerminalTopBar(
                         sessionBinder = sessionBinder,
                         onMenuClick = { scope.launch { drawerState.open() } },
-                        onAddClick = { showAddDialog = true },
                         color = TerminalUtils.getComposeColor()
                     )
                 }
@@ -209,23 +213,23 @@ fun TerminalScreen(
 @Composable
 private fun ExitedSessionBar(onRestart: () -> Unit) {
     Surface(
-        color = MaterialTheme.colorScheme.errorContainer,
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
         modifier = Modifier.fillMaxWidth()
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp),
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
                 text = stringResource(strings.session_exited),
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onErrorContainer,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.weight(1f)
             )
             TextButton(onClick = onRestart) {
                 Text(
                     text = stringResource(strings.restart_session),
-                    color = MaterialTheme.colorScheme.onErrorContainer
+                    color = MaterialTheme.colorScheme.primary
                 )
             }
         }
@@ -240,17 +244,25 @@ private fun EmptySessions(onAdd: () -> Unit, modifier: Modifier = Modifier) {
         verticalArrangement = Arrangement.Center
     ) {
         Text(
+            text = "\$",
+            style = MaterialTheme.typography.headlineSmall.copy(
+                fontFamily = FontFamily.Monospace
+            ),
+            color = MaterialTheme.colorScheme.primary
+        )
+        Text(
             text = stringResource(strings.no_sessions),
-            style = MaterialTheme.typography.titleMedium
+            style = MaterialTheme.typography.titleMedium,
+            modifier = Modifier.padding(top = 8.dp)
         )
         Text(
             text = stringResource(strings.no_sessions_desc),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(top = 4.dp, bottom = 12.dp)
+            modifier = Modifier.padding(top = 4.dp, bottom = 16.dp)
         )
         Button(onClick = onAdd) {
-            Text(stringResource(strings.shortcut_new_session))
+            Text(stringResource(strings.new_session_title))
         }
     }
 }
@@ -286,24 +298,60 @@ private fun AddSessionDialog(
 ) {
     val customSessions = remember { CustomSessions.getAll() }
     BasicAlertDialog(onDismissRequest = onDismiss) {
-        PreferenceGroup {
-            SettingsCard(
-                title = { Text(stringResource(strings.ubuntu_title)) },
-                description = { Text(stringResource(strings.ubuntu_desc)) },
-                onClick = { onCreateSession(WorkingMode.UBUNTU) }
-            )
-            SettingsCard(
-                title = { Text("Android") },
-                description = { Text(stringResource(strings.android_desc)) },
-                onClick = { onCreateSession(WorkingMode.ANDROID) }
-            )
-            customSessions.forEach { session ->
-                SettingsCard(
-                    title = { Text(session.name) },
-                    description = { Text(session.shellPath) },
-                    onClick = { onCreateCustomSession(session) }
+        Surface(
+            shape = MaterialTheme.shapes.extraLarge,
+            color = MaterialTheme.colorScheme.surfaceContainerHigh
+        ) {
+            Column(modifier = Modifier.padding(vertical = 20.dp)) {
+                Text(
+                    text = stringResource(strings.new_session_title),
+                    style = MaterialTheme.typography.titleLarge,
+                    modifier = Modifier.padding(horizontal = 24.dp)
                 )
+                Text(
+                    text = stringResource(strings.new_session_desc),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 24.dp, vertical = 4.dp)
+                )
+                PreferenceGroup(modifier = Modifier.padding(top = 16.dp)) {
+                    SettingsCard(
+                        title = { Text(stringResource(strings.ubuntu_title)) },
+                        description = { Text(stringResource(strings.ubuntu_desc)) },
+                        onClick = { onCreateSession(WorkingMode.UBUNTU) }
+                    )
+                    SettingsCard(
+                        title = { Text(stringResource(strings.android_title)) },
+                        description = { Text(stringResource(strings.android_desc)) },
+                        onClick = { onCreateSession(WorkingMode.ANDROID) }
+                    )
+                    customSessions.forEach { session ->
+                        SettingsCard(
+                            title = { Text(session.name) },
+                            description = { Text(session.shellPath) },
+                            onClick = { onCreateCustomSession(session) }
+                        )
+                    }
+                }
             }
         }
     }
+}
+
+private fun decodeBackground(path: String, maxDimension: Int): android.graphics.Bitmap? {
+    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    BitmapFactory.decodeFile(path, bounds)
+    if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+
+    var sampleSize = 1
+    while (bounds.outWidth / sampleSize > maxDimension ||
+        bounds.outHeight / sampleSize > maxDimension
+    ) {
+        sampleSize *= 2
+    }
+
+    return BitmapFactory.decodeFile(
+        path,
+        BitmapFactory.Options().apply { inSampleSize = sampleSize }
+    )
 }

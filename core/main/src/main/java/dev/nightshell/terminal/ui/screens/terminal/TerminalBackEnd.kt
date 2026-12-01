@@ -77,10 +77,18 @@ class TerminalBackEnd(
             }
 
             MediaPlayer().apply {
-                setOnCompletionListener { it?.release() }
-                setDataSource(bellFile.absolutePath)
-                prepare()
-                start()
+                setOnCompletionListener { it.release() }
+            }.also { player ->
+                try {
+                    withContext(Dispatchers.IO) {
+                        player.setDataSource(bellFile.absolutePath)
+                        player.prepare()
+                    }
+                    player.start()
+                } catch (e: Exception) {
+                    player.release()
+                    Log.w("NightShell", "Bell playback failed", e)
+                }
             }
         }
     }

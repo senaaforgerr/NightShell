@@ -3,7 +3,6 @@ package dev.nightshell.settings
 import android.annotation.SuppressLint
 import android.content.Context
 import android.content.SharedPreferences
-import android.os.Build
 import androidx.appcompat.app.AppCompatDelegate
 import dev.nightshell.libcommons.application
 import dev.nightshell.terminal.ui.screens.settings.WorkingMode
@@ -21,12 +20,12 @@ object Settings {
     var monet
         get() = Preference.getBoolean(
             key = "monet",
-            default = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+            default = false
         )
         set(value) = Preference.setBoolean(key = "monet",value)
 
     var selected_palette: String
-        get() = Preference.getString(key = "selected_palette", default = "CATPPUCCIN")
+        get() = Preference.getString(key = "selected_palette", default = "NIGHTSHELL")
         set(value) = Preference.setString(key = "selected_palette", value)
 
     var theme_palette: dev.nightshell.terminal.ui.theme.ThemePalette

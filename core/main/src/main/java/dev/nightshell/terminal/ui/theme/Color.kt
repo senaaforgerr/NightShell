@@ -20,6 +20,15 @@ enum class ThemePalette(
     val secondaryDark: Color,
     val tertiaryDark: Color
 ) {
+    NIGHTSHELL(
+        displayName = "NightShell",
+        primaryLight = Color(0xFF8A4A00),   // Amber ink
+        secondaryLight = Color(0xFF3F6B35), // Phosphor green
+        tertiaryLight = Color(0xFF3D5A73),  // Slate
+        primaryDark = Color(0xFFFFB870),    // Amber
+        secondaryDark = Color(0xFFA6D89A),  // Phosphor green
+        tertiaryDark = Color(0xFF9DB6C9)    // Slate
+    ),
     CATPPUCCIN(
         displayName = "Catppuccin",
         primaryLight = Color(0xFF8AADF4),   // Blue
@@ -77,7 +86,7 @@ enum class ThemePalette(
 
     companion object {
         fun fromName(name: String): ThemePalette =
-            entries.find { it.name.equals(name, ignoreCase = true) } ?: CATPPUCCIN
+            entries.find { it.name.equals(name, ignoreCase = true) } ?: NIGHTSHELL
     }
 }
 
@@ -103,7 +112,7 @@ fun darkColorSchemeFor(palette: ThemePalette): ColorScheme {
     val p = palette.primaryDark
     val s = palette.secondaryDark
     val t = palette.tertiaryDark
-    val base = Color(0xFF121212)
+    val base = Color(0xFF0E0F11)
 
     return darkColorScheme(
         primary = p,
@@ -121,21 +130,21 @@ fun darkColorSchemeFor(palette: ThemePalette): ColorScheme {
         tertiaryContainer = t.blend(Color.Black, 0.45f),
         onTertiaryContainer = Color.White,
 
-        background = base.blend(p, 0.15f),
-        onBackground = Color(0xFFF2F2F6),
-        surface = base.blend(p, 0.15f),
-        onSurface = Color(0xFFF2F2F6),
-        surfaceVariant = Color(0xFF2B2B2F).blend(p, 0.25f),
-        onSurfaceVariant = Color(0xFFC8C8CE),
+        background = base.blend(p, 0.04f),
+        onBackground = Color(0xFFE8E6E1),
+        surface = base.blend(p, 0.04f),
+        onSurface = Color(0xFFE8E6E1),
+        surfaceVariant = Color(0xFF232529).blend(p, 0.06f),
+        onSurfaceVariant = Color(0xFFB4B1AA),
 
-        surfaceContainer = Color(0xFF1E1E22).blend(p, 0.20f),
-        surfaceContainerHigh = Color(0xFF282830).blend(p, 0.22f),
-        surfaceContainerHighest = Color(0xFF333338).blend(p, 0.25f),
-        surfaceContainerLow = Color(0xFF1A1A1E).blend(p, 0.18f),
-        surfaceContainerLowest = Color(0xFF0F0F13).blend(p, 0.15f),
+        surfaceContainer = Color(0xFF17181B).blend(p, 0.05f),
+        surfaceContainerHigh = Color(0xFF1F2024).blend(p, 0.06f),
+        surfaceContainerHighest = Color(0xFF26272B).blend(p, 0.07f),
+        surfaceContainerLow = Color(0xFF141518).blend(p, 0.04f),
+        surfaceContainerLowest = Color(0xFF0B0C0E).blend(p, 0.03f),
 
-        outline = Color(0xFF8E8E93).blend(p, 0.35f),
-        outlineVariant = Color(0xFF525258).blend(p, 0.30f),
+        outline = Color(0xFF6E7278).blend(p, 0.10f),
+        outlineVariant = Color(0xFF3A3D42).blend(p, 0.08f),
         inverseSurface = Color(0xFFF2F2F6),
         inverseOnSurface = Color(0xFF1C1C20),
         inversePrimary = palette.primaryLight
@@ -149,7 +158,7 @@ fun lightColorSchemeFor(palette: ThemePalette): ColorScheme {
     val p = palette.primaryLight
     val s = palette.secondaryLight
     val t = palette.tertiaryLight
-    val base = Color(0xFFFFFBFF)
+    val base = Color(0xFFF7F5F1)
 
     return lightColorScheme(
         primary = p,
@@ -167,21 +176,21 @@ fun lightColorSchemeFor(palette: ThemePalette): ColorScheme {
         tertiaryContainer = t.blend(Color.White, 0.55f),
         onTertiaryContainer = t.blend(Color.Black, 0.55f),
 
-        background = base.blend(p, 0.06f),
-        onBackground = Color(0xFF1B1B1F),
-        surface = base.blend(p, 0.06f),
-        onSurface = Color(0xFF1B1B1F),
-        surfaceVariant = Color(0xFFE4E1E6).blend(p, 0.15f),
-        onSurfaceVariant = Color(0xFF46464A),
+        background = base.blend(p, 0.03f),
+        onBackground = Color(0xFF1A1B1D),
+        surface = base.blend(p, 0.03f),
+        onSurface = Color(0xFF1A1B1D),
+        surfaceVariant = Color(0xFFE7E3DC).blend(p, 0.04f),
+        onSurfaceVariant = Color(0xFF4A4B4F),
 
-        surfaceContainer = Color(0xFFF0EDF1).blend(p, 0.10f),
-        surfaceContainerHigh = Color(0xFFEAE7EB).blend(p, 0.12f),
-        surfaceContainerHighest = Color(0xFFE4E1E6).blend(p, 0.14f),
-        surfaceContainerLow = Color(0xFFF6F3F7).blend(p, 0.08f),
-        surfaceContainerLowest = base.blend(p, 0.04f),
+        surfaceContainer = Color(0xFFF1EEE8).blend(p, 0.03f),
+        surfaceContainerHigh = Color(0xFFEAE6DF).blend(p, 0.04f),
+        surfaceContainerHighest = Color(0xFFE3DED6).blend(p, 0.05f),
+        surfaceContainerLow = Color(0xFFF4F1EC).blend(p, 0.02f),
+        surfaceContainerLowest = Color(0xFFFBF9F6).blend(p, 0.02f),
 
-        outline = Color(0xFF767680).blend(p, 0.22f),
-        outlineVariant = Color(0xFFC6C6CA).blend(p, 0.18f),
+        outline = Color(0xFF6B6F75).blend(p, 0.10f),
+        outlineVariant = Color(0xFFC9C4BB).blend(p, 0.08f),
         inverseSurface = Color(0xFF303034),
         inverseOnSurface = Color(0xFFF2F0F4),
         inversePrimary = palette.primaryDark
