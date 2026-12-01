@@ -21,10 +21,11 @@ fi
 
 if [ "$#" -eq 0 ]; then
     if [ ! -f /etc/nightshell_provisioned ]; then
-        echo "NightShell: first boot setup - apt update, apt upgrade, installing curl git"
+        echo "NightShell: first boot setup - apt update, apt upgrade, installing curl git sudo"
+        dpkg --configure -a >/dev/null 2>&1 || true
         if apt-get update \
             && apt-get -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold -y upgrade \
-            && apt-get -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold -y install --no-install-recommends curl git ca-certificates; then
+            && apt-get -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold -y install --no-install-recommends curl git ca-certificates sudo; then
             touch /etc/nightshell_provisioned
             echo "NightShell: first boot setup finished"
         else
@@ -59,6 +60,37 @@ if [ "$#" -eq 0 ]; then
             shell_bin=/bin/dash
             ;;
     esac
+
+    # Default account: a regular user with passwordless sudo, not root.
+    default_user=nightshell
+    if ! id "$default_user" >/dev/null 2>&1; then
+        if useradd -m -s /bin/bash "$default_user"; then
+            echo "$default_user:$default_user" | chpasswd || true
+            usermod -aG sudo "$default_user" || true
+            mkdir -p /etc/sudoers.d
+            echo "$default_user ALL=(ALL) NOPASSWD: ALL" > /etc/sudoers.d/"$default_user" || true
+            chmod 0440 /etc/sudoers.d/"$default_user" || true
+            echo "NightShell: user $default_user created"
+        else
+            echo "NightShell: could not create $default_user, continuing as root"
+        fi
+    fi
+
+    if id "$default_user" >/dev/null 2>&1; then
+        echo "$default_user" > /etc/nightshell_default_user || true
+        if [ -f "/home/$default_user/.bashrc" ] \
+            && ! grep -q nightshell-prompt "/home/$default_user/.bashrc"; then
+            cat >> "/home/$default_user/.bashrc" <<'EOF'
+
+# nightshell-prompt
+PS1='\u@nightshell:\w\$ '
+EOF
+        fi
+        if command -v su >/dev/null 2>&1; then
+            exec su -s "$shell_bin" - "$default_user"
+        fi
+    fi
+
     exec "$shell_bin"
 else
     exec "$@"

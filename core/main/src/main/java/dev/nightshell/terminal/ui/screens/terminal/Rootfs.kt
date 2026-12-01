@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.compose.runtime.mutableStateOf
 import dev.nightshell.settings.Settings
 import java.io.File
+import java.io.IOException
 
 enum class ExecMode(val value: Int) {
     CHROOT(0),
@@ -18,6 +19,7 @@ object Rootfs {
     const val ROOTFS_DIR = "ubuntu"
     const val ARCHIVE_NAME = "ubuntu-base.tar.gz"
     const val MARKER_NAME = ".nightshell-rootfs"
+    const val UBUNTU_VERSION = "24.04"
 
     var isInstalled = mutableStateOf(false)
     var execMode = mutableStateOf(ExecMode.fromInt(Settings.exec_mode))
@@ -35,6 +37,18 @@ object Rootfs {
         val rootfs = File(context.filesDir.parentFile, "local/$ROOTFS_DIR")
         return File(rootfs, MARKER_NAME).isFile &&
             File(rootfs, "etc/os-release").isFile &&
-            File(rootfs, "bin/bash").exists()
+            File(rootfs, "bin/bash").exists() &&
+            versionId(rootfs) == UBUNTU_VERSION
+    }
+
+    /** Reads VERSION_ID so a rootfs from another release is reinstalled instead of reused. */
+    private fun versionId(rootfs: File): String? = try {
+        File(rootfs, "etc/os-release").readLines()
+            .firstOrNull { it.startsWith("VERSION_ID=") }
+            ?.substringAfter('=')
+            ?.trim()
+            ?.trim('"')
+    } catch (_: IOException) {
+        null
     }
 }

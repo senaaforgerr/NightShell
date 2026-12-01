@@ -81,7 +81,6 @@ fun SetupScreen(modifier: Modifier = Modifier) {
         if (Rootfs.execMode.value == null) return@LaunchedEffect
 
         if (Rootfs.isRootfsInstalled(context)) {
-            UbuntuInstaller.repair(context)
             Rootfs.isInstalled.value = true
             state = SetupState.Ready
             return@LaunchedEffect

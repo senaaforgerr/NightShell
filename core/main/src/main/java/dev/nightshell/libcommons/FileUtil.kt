@@ -23,7 +23,15 @@ fun Context.ubuntuDir(): File {
 }
 
 fun Context.ubuntuHomeDir(): File {
-    return ubuntuDir().child("root").also {
+    val base = ubuntuDir()
+    // The session logs in as the user from /etc/nightshell_default_user (see init.sh),
+    // so the home shown by the file manager must match `ls -la ~` inside the shell.
+    val user = File(base, "etc/nightshell_default_user")
+        .takeIf { it.isFile }
+        ?.readText()
+        ?.trim()
+        ?.takeIf { it.isNotEmpty() }
+    return (if (user != null) base.child("home").child(user) else base.child("root")).also {
         if (!it.exists()) {
             it.mkdirs()
         }
