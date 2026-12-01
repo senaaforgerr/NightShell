@@ -17,9 +17,13 @@ import dev.nightshell.terminal.ui.animations.NavigationAnimationTransitions
 import dev.nightshell.terminal.ui.routes.MainActivityRoutes
 import dev.nightshell.terminal.ui.screens.customization.Customization
 import dev.nightshell.terminal.ui.screens.downloader.SetupScreen
+import dev.nightshell.terminal.ui.screens.editor.EditorScreen
+import dev.nightshell.terminal.ui.screens.files.FileManagerScreen
+import dev.nightshell.terminal.ui.screens.hex.HexViewerScreen
 import dev.nightshell.terminal.ui.screens.settings.Settings
 import dev.nightshell.terminal.ui.screens.terminal.Rootfs
 import dev.nightshell.terminal.ui.screens.terminal.TerminalScreen
+import dev.nightshell.terminal.ui.screens.viewer.ImageViewerScreen
 
 @Composable
 fun MainActivityNavHost(
@@ -62,6 +66,26 @@ fun MainActivityNavHost(
         composable(MainActivityRoutes.Customization.route) {
             UpdateStatusBar(mainActivity.window, true)
             Customization(mainActivity = mainActivity, navController = navController)
+        }
+
+        composable(MainActivityRoutes.FileManager.route) {
+            UpdateStatusBar(mainActivity.window, true)
+            FileManagerScreen(navController = navController)
+        }
+
+        composable(MainActivityRoutes.ImageViewer.route) {
+            UpdateStatusBar(mainActivity.window, true)
+            ImageViewerScreen(navController = navController)
+        }
+
+        composable(MainActivityRoutes.Editor.route) {
+            UpdateStatusBar(mainActivity.window, true)
+            EditorScreen(navController = navController)
+        }
+
+        composable(MainActivityRoutes.HexViewer.route) {
+            UpdateStatusBar(mainActivity.window, true)
+            HexViewerScreen(navController = navController)
         }
     }
 }

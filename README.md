@@ -4,7 +4,7 @@
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![Android 8.0+](https://img.shields.io/badge/Android-8.0%2B-3ddc84.svg)](#requirements)
 
-NightShell is a Material 3 terminal emulator for Android with a real Ubuntu 26.04 LTS
+NightShell is a Material 3 terminal emulator for Android with a real Ubuntu 24.04 LTS
 userland. It runs the distribution through PRoot, so no root is required, and keeps
 sessions alive in a foreground service.
 
@@ -15,8 +15,15 @@ MIT license.
 
 - **Multiple sessions** — add, rename, reorder, close and restart tabs. A session that
   exits can be restarted from the bar above the terminal.
-- **Ubuntu 26.04 LTS** — arm64, armhf and amd64 rootfs, downloaded on first launch and
+- **Ubuntu 24.04 LTS** — arm64, armhf and amd64 rootfs, downloaded on first launch and
   checked against the published `SHA256SUMS`. Rooted devices can switch to chroot.
+- **File manager** — browse the Ubuntu home, the rootfs and shared storage; copy, cut,
+  paste, rename, delete to trash, undo, search, sort, share and open files with another app.
+- **Editor and viewers** — a text editor with syntax highlighting, tabs, find and replace,
+  drafts and atomic saves; an image viewer with zoom, EXIF and next/previous; and a hex
+  viewer with search, byte editing and ELF/DEX/APK summaries.
+- **Nerd Font** — JetBrainsMono Nerd Font Mono is bundled and used by the terminal, so
+  Powerline and icon glyphs render without extra setup.
 - **Termux terminal engine** — the terminal emulator and view used by Termux, with true
   color and 256-color palettes.
 - **Material 3 theming** — dynamic color on Android 12+, AMOLED black, custom background
@@ -39,11 +46,10 @@ flowchart LR
     proot -->|enter rootfs, exec bash| rootfs
 ```
 
-On first launch the app downloads `ubuntu-base-26.04.1-base-<arch>.tar.gz` from
+On first launch the app downloads `ubuntu-base-24.04.4-base-<arch>.tar.gz` from
 `cdimage.ubuntu.com`, checks it against the published `SHA256SUMS` when the server offers
-one, extracts it with the system `tar` and writes a marker file. If the device refuses the
-hard links Ubuntu uses for its coreutils applets, the installer rebuilds them from
-`/usr/bin/coreutils`. Later launches skip setup and go straight to the terminal.
+one, extracts it with the system `tar` and writes a marker file. Later launches skip setup
+and go straight to the terminal.
 
 Every session is a `TerminalSession` created by `SessionService` and rendered by a single
 `TerminalView`; only the active session repaints the screen.
@@ -95,10 +101,10 @@ checkout: the module configuration reads the commit with `git rev-parse`.
 lines. Use **Copy log** there, or run `adb logcat -s NightShellSetup`. The log names the
 failing phase and the tar output.
 
-**`apt` reports `readlink: not found` or `uname: not found`.** Ubuntu 26.04 ships coreutils
-as one multicall binary with hard-linked applets, and some devices refuse those links
-during extraction. NightShell rebuilds the applets after extraction and repairs an
-existing rootfs when the app starts. Relaunch the app, then run `apt --fix-broken install`.
+**`apt` reports `readlink: not found` or `uname: not found`.** Ubuntu 24.04 ships GNU
+coreutils, which needs the hard links created during rootfs extraction. If a device
+refused those links, reinstall the rootfs from the setup screen (or clear the app data)
+so the archive is extracted again.
 
 ## Contributing
 

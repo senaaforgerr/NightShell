@@ -13,6 +13,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Sort
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.outlined.Code
+import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -38,7 +40,8 @@ fun TerminalDrawer(
     sessionBinder: SessionService.SessionBinder?,
     navController: NavController,
     onAddSession: () -> Unit,
-    onSessionSelected: (String) -> Unit
+    onSessionSelected: (String) -> Unit,
+    onNavigate: () -> Unit
 ) {
     var sessionToRename by remember { mutableStateOf<String?>(null) }
     var showSortMenu by remember { mutableStateOf(false) }
@@ -127,9 +130,43 @@ fun TerminalDrawer(
                 }
             }
 
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                AssistChip(
+                    onClick = {
+                        onNavigate()
+                        navController.navigate(MainActivityRoutes.FileManager.route)
+                    },
+                    label = { Text(stringResource(strings.files)) },
+                    leadingIcon = {
+                        Icon(
+                            Icons.Outlined.Folder,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                )
+                AssistChip(
+                    onClick = {
+                        onNavigate()
+                        navController.navigate(MainActivityRoutes.Editor.route)
+                    },
+                    label = { Text(stringResource(strings.editor)) },
+                    leadingIcon = {
+                        Icon(
+                            Icons.Outlined.Code,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                )
+            }
+
             LazyColumn(
                 verticalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.fillMaxSize()
+                modifier = Modifier.weight(1f)
             ) {
                 itemsIndexed(
                     items = sessions,

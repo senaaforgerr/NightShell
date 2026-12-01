@@ -131,7 +131,8 @@ fun TerminalScreen(
                 onSessionSelected = { id ->
                     sessionBinder?.let { terminalViewModel.changeSession(context, it, id) }
                     scope.launch { drawerState.close() }
-                }
+                },
+                onNavigate = { scope.launch { drawerState.close() } }
             )
         }
     ) {
