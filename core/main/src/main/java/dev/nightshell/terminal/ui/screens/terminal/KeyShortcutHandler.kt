@@ -22,11 +22,11 @@ object KeyShortcutHandler {
 
     private fun dispatch(action: ShortcutAction, activity: MainActivity): Boolean {
         val terminalViewModel = ViewModelProvider(activity)[TerminalViewModel::class.java]
-        
+
         return when (action) {
             ShortcutAction.PASTE -> handlePaste(terminalViewModel)
             ShortcutAction.NEW_SESSION -> handleNewSession(activity, terminalViewModel)
-            ShortcutAction.CLOSE_SESSION -> handleCloseSession(activity, terminalViewModel)
+            ShortcutAction.CLOSE_SESSION -> handleCloseSession(activity)
             ShortcutAction.SWITCH_SESSION_PREV -> handleSwitchSession(activity, terminalViewModel, forward = false)
             ShortcutAction.SWITCH_SESSION_NEXT -> handleSwitchSession(activity, terminalViewModel, forward = true)
         }
@@ -42,37 +42,21 @@ object KeyShortcutHandler {
 
     private fun handleNewSession(activity: MainActivity, viewModel: TerminalViewModel): Boolean {
         val binder = activity.viewModel.sessionBinder ?: return true
-        val service = binder.getService()
-
-        val sessionId = generateUniqueSessionId(service.sessionList.keys.toList())
-        viewModel.terminalView?.let {
-            val client = TerminalBackEnd(it, activity)
-            binder.createSession(sessionId, client, Settings.working_Mode)
-        }
+        val sessionId = binder.nextSessionId()
+        binder.createSession(sessionId, TerminalBackEnd(activity, binder), Settings.working_Mode)
         viewModel.changeSession(activity, binder, sessionId)
         return true
     }
 
-    private fun handleCloseSession(activity: MainActivity, viewModel: TerminalViewModel): Boolean {
+    private fun handleCloseSession(activity: MainActivity): Boolean {
         val binder = activity.viewModel.sessionBinder ?: return true
         val service = binder.getService()
         val currentId = service.currentSession.value.first
-        val sessionKeys = service.sessionList.keys.toList()
+        if (currentId.isBlank()) return true
 
-        if (sessionKeys.size <= 1) {
-            binder.terminateSession(currentId)
-            if (service.sessionList.isEmpty()) {
-                activity.finish()
-            }
-        } else {
-            val currentIndex = sessionKeys.indexOf(currentId)
-            val nextId = if (currentIndex < sessionKeys.size - 1) {
-                sessionKeys[currentIndex + 1]
-            } else {
-                sessionKeys[currentIndex - 1]
-            }
-            viewModel.changeSession(activity, binder, nextId)
-            binder.terminateSession(currentId)
+        binder.terminateSession(currentId)
+        if (service.sessionList.isEmpty()) {
+            activity.finish()
         }
         return true
     }
@@ -80,30 +64,20 @@ object KeyShortcutHandler {
     private fun handleSwitchSession(activity: MainActivity, viewModel: TerminalViewModel, forward: Boolean): Boolean {
         val binder = activity.viewModel.sessionBinder ?: return true
         val service = binder.getService()
-        val sessionKeys = service.sessionList.keys.toList()
+        val sessionIds = service.sessionOrder.toList()
 
-        if (sessionKeys.size <= 1) return true
+        if (sessionIds.size <= 1) return true
 
         val currentId = service.currentSession.value.first
-        val currentIndex = sessionKeys.indexOf(currentId)
+        val currentIndex = sessionIds.indexOf(currentId)
 
         val nextIndex = if (forward) {
-            (currentIndex + 1) % sessionKeys.size
+            (currentIndex + 1) % sessionIds.size
         } else {
-            (currentIndex - 1 + sessionKeys.size) % sessionKeys.size
+            (currentIndex - 1 + sessionIds.size) % sessionIds.size
         }
 
-        viewModel.changeSession(activity, binder, sessionKeys[nextIndex])
+        viewModel.changeSession(activity, binder, sessionIds[nextIndex])
         return true
-    }
-
-    private fun generateUniqueSessionId(existingIds: List<String>): String {
-        var index = 1
-        var newId: String
-        do {
-            newId = "main$index"
-            index++
-        } while (newId in existingIds)
-        return newId
     }
 }

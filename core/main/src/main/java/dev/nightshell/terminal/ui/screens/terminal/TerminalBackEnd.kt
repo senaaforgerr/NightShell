@@ -12,6 +12,7 @@ import com.blankj.utilcode.util.ClipboardUtils
 import com.blankj.utilcode.util.KeyboardUtils
 import dev.nightshell.libcommons.child
 import dev.nightshell.settings.Settings
+import dev.nightshell.terminal.service.SessionService
 import dev.nightshell.terminal.ui.activities.terminal.MainActivity
 import dev.nightshell.terminal.ui.screens.terminal.virtualkeys.SpecialButton
 import com.termux.terminal.TerminalEmulator
@@ -19,26 +20,34 @@ import com.termux.terminal.TerminalSession
 import com.termux.terminal.TerminalSessionClient
 import com.termux.view.TerminalView
 import com.termux.view.TerminalViewClient
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.FileOutputStream
+import java.lang.ref.WeakReference
 
 class TerminalBackEnd(
-    private val terminal: TerminalView,
-    private val activity: MainActivity,
-    private val coroutineScope: CoroutineScope = activity.lifecycleScope
+    activity: MainActivity,
+    private val sessionBinder: SessionService.SessionBinder? = null
 ) : TerminalViewClient, TerminalSessionClient {
 
-    private val terminalViewModel by lazy { ViewModelProvider(activity)[TerminalViewModel::class.java] }
+    private val activityRef = WeakReference(activity)
+    private val terminal: TerminalView? get() = TerminalUtils.activeView
+
+    private val terminalViewModel: TerminalViewModel?
+        get() = activityRef.get()?.let { ViewModelProvider(it)[TerminalViewModel::class.java] }
 
     override fun onTextChanged(changedSession: TerminalSession) {
-        terminal.onScreenUpdated()
+        val view = terminal ?: return
+        if (view.mTermSession !== changedSession) return
+        view.onScreenUpdated()
     }
 
     override fun onTitleChanged(changedSession: TerminalSession) {}
-    override fun onSessionFinished(finishedSession: TerminalSession) {}
+    override fun onSessionFinished(finishedSession: TerminalSession) {
+        sessionBinder?.markSessionFinished(finishedSession)
+        terminal?.takeIf { it.mTermSession === finishedSession }?.onScreenUpdated()
+    }
 
     override fun onCopyTextToClipboard(session: TerminalSession, text: String) {
         ClipboardUtils.copyText("Terminal", text)
@@ -46,15 +55,16 @@ class TerminalBackEnd(
 
     override fun onPasteTextFromClipboard(session: TerminalSession?) {
         val clip = ClipboardUtils.getText()?.toString() ?: return
-        if (clip.trim().isNotEmpty() && terminal.mEmulator != null) {
-            terminal.mEmulator.paste(clip)
+        if (clip.trim().isNotEmpty()) {
+            terminal?.mEmulator?.paste(clip)
         }
     }
 
     override fun onBell(session: TerminalSession) {
         if (!Settings.bell) return
-        
-        coroutineScope.launch {
+        val activity = activityRef.get() ?: return
+
+        activity.lifecycleScope.launch {
             val bellFile = activity.cacheDir.child("bell.oga")
             if (!bellFile.exists()) {
                 withContext(Dispatchers.IO) {
@@ -95,7 +105,7 @@ class TerminalBackEnd(
 
     override fun onScale(scale: Float): Float {
         val fontScale = scale.coerceIn(11f, 45f)
-        terminal.setTextSize(fontScale.toInt())
+        terminal?.setTextSize(fontScale.toInt())
         return fontScale
     }
 
@@ -111,23 +121,22 @@ class TerminalBackEnd(
     override fun shouldBackButtonBeMappedToEscape(): Boolean = false
     override fun shouldEnforceCharBasedInput(): Boolean = Settings.input_mode != 1
     override fun shouldUseCtrlSpaceWorkaround(): Boolean = true
-    override fun isTerminalViewSelected(): Boolean = true
+    override fun isTerminalViewSelected(): Boolean = terminal != null
     override fun copyModeChanged(copyMode: Boolean) {}
 
     override fun onKeyDown(keyCode: Int, e: KeyEvent, session: TerminalSession): Boolean {
+        val activity = activityRef.get() ?: return false
         if (KeyShortcutHandler.handle(keyCode, e, activity)) return true
-        
+
         if (keyCode == KeyEvent.KEYCODE_ENTER && !session.isRunning) {
             val binder = activity.viewModel.sessionBinder ?: return false
             val service = binder.getService()
             val currentId = service.currentSession.value.first
-            
+            if (currentId.isBlank()) return false
+
             binder.terminateSession(currentId)
-            
             if (service.sessionList.isEmpty()) {
                 activity.finish()
-            } else {
-                terminalViewModel.changeSession(activity, binder, service.sessionList.keys.first())
             }
             return true
         }
@@ -138,27 +147,26 @@ class TerminalBackEnd(
     override fun onLongPress(event: MotionEvent): Boolean = false
 
     override fun readControlKey(): Boolean =
-        terminalViewModel.virtualKeysView?.readSpecialButton(SpecialButton.CTRL, true) == true
+        terminalViewModel?.virtualKeysView?.readSpecialButton(SpecialButton.CTRL, true) == true
 
     override fun readAltKey(): Boolean =
-        terminalViewModel.virtualKeysView?.readSpecialButton(SpecialButton.ALT, true) == true
+        terminalViewModel?.virtualKeysView?.readSpecialButton(SpecialButton.ALT, true) == true
 
     override fun readShiftKey(): Boolean =
-        terminalViewModel.virtualKeysView?.readSpecialButton(SpecialButton.SHIFT, true) == true
+        terminalViewModel?.virtualKeysView?.readSpecialButton(SpecialButton.SHIFT, true) == true
 
     override fun readFnKey(): Boolean =
-        terminalViewModel.virtualKeysView?.readSpecialButton(SpecialButton.FN, true) == true
+        terminalViewModel?.virtualKeysView?.readSpecialButton(SpecialButton.FN, true) == true
 
     override fun onCodePoint(codePoint: Int, ctrlDown: Boolean, session: TerminalSession): Boolean = false
 
     override fun onEmulatorSet() {
-        if (terminal.mEmulator != null) {
-            terminal.setTerminalCursorBlinkerState(true, true)
-        }
+        terminal?.setTerminalCursorBlinkerState(true, true)
     }
 
     private fun showSoftInput() {
-        terminal.requestFocus()
-        KeyboardUtils.showSoftInput(terminal)
+        val view = terminal ?: return
+        view.requestFocus()
+        KeyboardUtils.showSoftInput(view)
     }
 }

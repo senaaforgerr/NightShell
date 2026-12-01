@@ -38,6 +38,10 @@
     <string name="hide_soft_keyboard">Hide soft Keyboard</string>
     <string name="hide_soft_keyboard_desc">Hide virtual keyboard if hardware keyboard is connected</string>
     <string name="session">Session</string>
+    <string name="session_exited">Session exited</string>
+    <string name="restart_session">Restart</string>
+    <string name="no_sessions">No sessions</string>
+    <string name="no_sessions_desc">Create a session to start using the terminal</string>
     <string name="apply">Apply</string>
     <string name="cancel">Cancel</string>
     <string name="installing">Installing</string>

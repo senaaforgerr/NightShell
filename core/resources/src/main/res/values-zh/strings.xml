@@ -38,6 +38,10 @@
     <string name="hide_soft_keyboard">隐藏软键盘</string>
     <string name="hide_soft_keyboard_desc">连接硬件键盘时隐藏虚拟键盘</string>
     <string name="session">会话</string>
+    <string name="session_exited">会话已退出</string>
+    <string name="restart_session">重启</string>
+    <string name="no_sessions">没有会话</string>
+    <string name="no_sessions_desc">创建一个会话以开始使用终端</string>
     <string name="apply">应用</string>
     <string name="cancel">取消</string>
     <string name="installing">安装中</string>

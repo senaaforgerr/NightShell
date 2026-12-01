@@ -16,7 +16,7 @@ import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.core.app.NotificationCompat
 import dev.nightshell.resources.drawables
-import dev.nightshell.resources.strings
+import dev.nightshell.settings.Settings
 import dev.nightshell.terminal.ui.activities.terminal.MainActivity
 import dev.nightshell.terminal.ui.screens.terminal.CustomSessions
 import dev.nightshell.terminal.ui.screens.terminal.MkSession
@@ -24,12 +24,22 @@ import dev.nightshell.terminal.ui.screens.terminal.PendingCommand
 import com.termux.terminal.TerminalSession
 import com.termux.terminal.TerminalSessionClient
 
+enum class SessionStatus {
+    RUNNING,
+    EXITED,
+}
+
 class SessionService : Service() {
-    private val sessions = hashMapOf<String, TerminalSession>()
+    private val sessions = LinkedHashMap<String, TerminalSession>()
+    private val pendingCommands = HashMap<String, PendingCommand?>()
     val sessionList = mutableStateMapOf<String, Int>()
     val sessionOrder = mutableStateListOf<String>()
+    val sessionStatus = mutableStateMapOf<String, SessionStatus>()
+
     private val initialMode = CustomSessions.resolveDefaultSession()
-    var currentSession = mutableStateOf(Pair("main", initialMode.first))
+    var currentSession = mutableStateOf(
+        Pair(initialMode.second?.name ?: "Session 1", initialMode.first)
+    )
     var currentCustomSession = initialMode.second
 
     inner class SessionBinder : Binder() {
@@ -38,8 +48,11 @@ class SessionService : Service() {
         fun terminateAllSessions() {
             sessions.values.forEach { it.finishIfRunning() }
             sessions.clear()
+            pendingCommands.clear()
             sessionList.clear()
+            sessionStatus.clear()
             sessionOrder.clear()
+            currentSession.value = Pair("", Settings.working_Mode)
             updateNotification()
         }
 
@@ -49,6 +62,7 @@ class SessionService : Service() {
             workingMode: Int,
             pendingCommand: PendingCommand? = null
         ): TerminalSession {
+            sessions[id]?.let { return it }
             return MkSession.createSession(
                 context = this@SessionService,
                 sessionClient = client,
@@ -56,16 +70,67 @@ class SessionService : Service() {
                 workingMode = workingMode,
                 pendingCommand = pendingCommand
             ).also {
+                it.mSessionName = id
                 sessions[id] = it
                 sessionList[id] = workingMode
+                pendingCommands[id] = pendingCommand
+                sessionStatus[id] = SessionStatus.RUNNING
                 if (!sessionOrder.contains(id)) {
                     sessionOrder.add(id)
+                }
+                if (currentSession.value.first.isBlank()) {
+                    currentSession.value = Pair(id, workingMode)
                 }
                 updateNotification()
             }
         }
 
+        fun restartSession(id: String, client: TerminalSessionClient): TerminalSession? {
+            val old = sessions[id] ?: return null
+            old.finishIfRunning()
+
+            val mode = sessionList[id] ?: Settings.working_Mode
+            val pending = pendingCommands[id]
+            val session = MkSession.createSession(
+                context = this@SessionService,
+                sessionClient = client,
+                sessionId = id,
+                workingMode = mode,
+                pendingCommand = pending
+            )
+            session.mSessionName = id
+            sessions[id] = session
+            sessionList[id] = mode
+            pendingCommands[id] = pending
+            sessionStatus[id] = SessionStatus.RUNNING
+            updateNotification()
+            return session
+        }
+
         fun getSession(id: String): TerminalSession? = sessions[id]
+
+        fun idOf(session: TerminalSession): String? =
+            sessions.entries.firstOrNull { it.value === session }?.key
+
+        fun nextSessionId(): String {
+            var index = 1
+            while (sessionList.containsKey("Session $index") || sessions.containsKey("Session $index")) {
+                index++
+            }
+            return "Session $index"
+        }
+
+        fun uniqueSessionId(preferred: String): String {
+            val base = preferred.trim()
+            if (base.isEmpty()) return nextSessionId()
+            if (!sessions.containsKey(base)) return base
+
+            var index = 2
+            while (sessions.containsKey("$base ($index)")) {
+                index++
+            }
+            return "$base ($index)"
+        }
 
         fun renameSession(oldId: String, newId: String): Boolean {
             val trimmed = newId.trim()
@@ -74,9 +139,15 @@ class SessionService : Service() {
             if (sessions.containsKey(trimmed)) return false
 
             val session = sessions.remove(oldId) ?: return false
-            val mode = sessionList.remove(oldId) ?: dev.nightshell.settings.Settings.working_Mode
+            val mode = sessionList.remove(oldId) ?: Settings.working_Mode
+            val status = sessionStatus.remove(oldId) ?: SessionStatus.RUNNING
+            val pending = pendingCommands.remove(oldId)
+
             sessions[trimmed] = session
             sessionList[trimmed] = mode
+            sessionStatus[trimmed] = status
+            pendingCommands[trimmed] = pending
+            session.mSessionName = trimmed
 
             val idx = sessionOrder.indexOf(oldId)
             if (idx != -1) {
@@ -104,7 +175,7 @@ class SessionService : Service() {
             sessionOrder.addAll(sorted)
         }
 
-        fun terminateSession(id: String) {
+        fun terminateSession(id: String, stopIfEmpty: Boolean = true) {
             sessions[id]?.apply {
                 if (emulator != null) {
                     finishIfRunning()
@@ -112,11 +183,38 @@ class SessionService : Service() {
             }
             sessions.remove(id)
             sessionList.remove(id)
+            sessionStatus.remove(id)
+            pendingCommands.remove(id)
             sessionOrder.remove(id)
-            if (sessions.isEmpty()) {
+
+            if (currentSession.value.first == id) {
+                val fallback = sessionOrder.firstOrNull()
+                currentSession.value = if (fallback != null) {
+                    Pair(fallback, sessionList[fallback] ?: Settings.working_Mode)
+                } else {
+                    Pair("", Settings.working_Mode)
+                }
+            }
+
+            updateNotification()
+            if (sessions.isEmpty() && stopIfEmpty) {
                 stopSelf()
-            } else {
-                updateNotification()
+            }
+        }
+
+        fun markSessionFinished(session: TerminalSession) {
+            val id = idOf(session) ?: return
+            sessionStatus[id] = SessionStatus.EXITED
+            updateNotification()
+        }
+
+        fun refreshSessionStatus() {
+            for ((id, session) in sessions) {
+                sessionStatus[id] = if (session.isRunning) {
+                    SessionStatus.RUNNING
+                } else {
+                    SessionStatus.EXITED
+                }
             }
         }
     }
@@ -203,7 +301,7 @@ class SessionService : Service() {
     }
 
     private fun getNotificationContentText(): String {
-        val count = sessions.size
+        val count = sessionStatus.count { it.value == SessionStatus.RUNNING }
         return if (count == 1) "1 session running" else "$count sessions running"
     }
 }

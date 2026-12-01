@@ -11,6 +11,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.widget.doOnTextChanged
@@ -33,41 +34,27 @@ fun TerminalViewLayout(
     sessionBinder: SessionService.SessionBinder,
     modifier: Modifier = Modifier
 ) {
+    val context = LocalContext.current
+    val service = sessionBinder.getService()
+    val currentId = service.currentSession.value.first
+
     Column(modifier = modifier) {
         AndroidView(
             factory = { ctx ->
                 TerminalView(ctx, null).apply {
                     viewModel.setTerminalView(this)
+                    TerminalUtils.setActiveView(this)
                     setTextSize(dpToPx(Settings.terminal_font_size.toFloat(), ctx))
                     setBackgroundColor(android.graphics.Color.TRANSPARENT)
-
-                    val client = TerminalBackEnd(this, mainActivity)
-                    val service = sessionBinder.getService()
-
-                    val session = sessionBinder.getSession(service.currentSession.value.first)
-                        ?: run {
-                            val custom = service.currentCustomSession
-                            if (custom != null) {
-                                val pendingCommand = MkSession.buildCustomPendingCommand(ctx, custom)
-                                sessionBinder.createSession(
-                                    service.currentSession.value.first,
-                                    client,
-                                    service.currentSession.value.second,
-                                    pendingCommand
-                                )
-                            } else {
-                                sessionBinder.createSession(
-                                    service.currentSession.value.first,
-                                    client,
-                                    Settings.working_Mode
-                                )
-                            }
-                        }
-
-                    session.updateTerminalSessionClient(client)
-                    attachSession(session)
-                    setTerminalViewClient(client)
                     setTypeface(TerminalUtils.typeface)
+
+                    val client = TerminalBackEnd(mainActivity, sessionBinder)
+                    setTerminalViewClient(client)
+
+                    sessionBinder.getSession(service.currentSession.value.first)?.let { session ->
+                        session.updateTerminalSessionClient(client)
+                        attachSession(session)
+                    }
 
                     post {
                         val color = TerminalUtils.getViewColor()
@@ -93,7 +80,6 @@ fun TerminalViewLayout(
             },
             modifier = Modifier.fillMaxWidth().weight(1f),
             update = { view ->
-                view.onScreenUpdated()
                 val color = TerminalUtils.getViewColor()
                 val bgColor = TerminalUtils.getBackgroundColor()
                 view.mEmulator?.mColors?.mCurrentColors?.apply {
@@ -101,8 +87,19 @@ fun TerminalViewLayout(
                     set(257, bgColor)
                     set(258, color)
                 }
+            },
+            onRelease = { view ->
+                if (TerminalUtils.activeView === view) TerminalUtils.setActiveView(null)
+                if (viewModel.terminalView === view) viewModel.setTerminalView(null)
             }
         )
+
+        LaunchedEffect(currentId, sessionBinder) {
+            if (currentId.isBlank()) return@LaunchedEffect
+            viewModel.changeSession(context, sessionBinder, currentId)
+            viewModel.virtualKeysView?.virtualKeysViewClient =
+                viewModel.terminalView?.mTermSession?.let { VirtualKeysListener(it) }
+        }
 
         if (viewModel.showVirtualKeys) {
             VirtualKeysPager(viewModel)
@@ -127,7 +124,7 @@ private fun VirtualKeysPager(viewModel: TerminalViewModel) {
                     factory = { ctx ->
                         VirtualKeysView(ctx, null).apply {
                             viewModel.setVirtualKeysView(this)
-                            virtualKeysViewClient = viewModel.terminalView?.mTermSession?.let {
+                            virtualKeysViewClient = TerminalUtils.activeView?.mTermSession?.let {
                                 VirtualKeysListener(it)
                             }
                             buttonTextColor = onSurfaceColor

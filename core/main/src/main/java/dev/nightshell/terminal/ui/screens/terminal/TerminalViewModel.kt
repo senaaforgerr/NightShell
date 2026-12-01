@@ -2,14 +2,12 @@ package dev.nightshell.terminal.ui.screens.terminal
 
 import android.content.Context
 import android.graphics.Typeface
-import android.util.TypedValue
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.lifecycle.ViewModel
-import com.google.android.material.R
 import dev.nightshell.settings.Settings
 import dev.nightshell.terminal.service.SessionService
 import dev.nightshell.terminal.ui.activities.terminal.MainActivity
@@ -46,23 +44,38 @@ class TerminalViewModel : ViewModel() {
     }
 
     fun changeSession(context: Context, sessionBinder: SessionService.SessionBinder, sessionId: String) {
-        val terminal = terminalView ?: return
+        if (sessionId.isBlank()) return
         val activity = context as? MainActivity ?: return
-        val client = TerminalBackEnd(terminal, activity)
+        val service = sessionBinder.getService()
+        val client = TerminalBackEnd(activity, sessionBinder)
 
-        val session = sessionBinder.getSession(sessionId)
-            ?: run {
-                val service = sessionBinder.getService()
-                val custom = if (sessionId == service.currentSession.value.first) service.currentCustomSession else null
-                if (custom != null) {
-                    val pendingCommand = MkSession.buildCustomPendingCommand(context, custom)
-                    sessionBinder.createSession(sessionId, client, WorkingMode.UBUNTU, pendingCommand)
-                } else {
-                    sessionBinder.createSession(sessionId, client, Settings.working_Mode)
-                }
+        val session = sessionBinder.getSession(sessionId) ?: run {
+            val custom = if (sessionId == service.currentSession.value.first) service.currentCustomSession else null
+            if (custom != null) {
+                service.currentCustomSession = null
+                sessionBinder.createSession(
+                    sessionId,
+                    client,
+                    WorkingMode.UBUNTU,
+                    MkSession.buildCustomPendingCommand(context, custom)
+                )
+            } else {
+                sessionBinder.createSession(
+                    sessionId,
+                    client,
+                    service.sessionList[sessionId] ?: service.currentSession.value.second
+                )
             }
+        }
 
         session.updateTerminalSessionClient(client)
+
+        if (service.currentSession.value.first != sessionId) {
+            service.currentSession.value =
+                Pair(sessionId, service.sessionList[sessionId] ?: Settings.working_Mode)
+        }
+
+        val terminal = terminalView ?: return
         terminal.setBackgroundColor(android.graphics.Color.TRANSPARENT)
         terminal.attachSession(session)
         terminal.setTerminalViewClient(client)
@@ -84,6 +97,13 @@ class TerminalViewModel : ViewModel() {
         virtualKeysView?.apply {
             virtualKeysViewClient = terminal.mTermSession?.let { VirtualKeysListener(it) }
         }
-        sessionBinder.getService().currentSession.value = Pair(sessionId, sessionBinder.getService().sessionList[sessionId] ?: Settings.working_Mode)
+    }
+
+    fun restartSession(context: Context, sessionBinder: SessionService.SessionBinder, sessionId: String) {
+        if (sessionId.isBlank()) return
+        val activity = context as? MainActivity ?: return
+        val client = TerminalBackEnd(activity, sessionBinder)
+        if (sessionBinder.restartSession(sessionId, client) == null) return
+        changeSession(context, sessionBinder, sessionId)
     }
 }

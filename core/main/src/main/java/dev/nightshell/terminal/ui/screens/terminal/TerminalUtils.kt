@@ -4,13 +4,24 @@ import android.content.Context
 import android.graphics.Color
 import android.graphics.Typeface
 import androidx.compose.runtime.mutableStateOf
+import com.termux.view.TerminalView
 import dev.nightshell.libcommons.child
 import dev.nightshell.settings.Settings
+import java.lang.ref.WeakReference
 
 object TerminalUtils {
     var darkText = mutableStateOf(Settings.blackTextColor)
     var typeface: Typeface = Typeface.MONOSPACE
     var hasCustomBackground = mutableStateOf(false)
+
+    @Volatile
+    private var activeViewRef = WeakReference<TerminalView>(null)
+
+    val activeView: TerminalView? get() = activeViewRef.get()
+
+    fun setActiveView(view: TerminalView?) {
+        activeViewRef = WeakReference(view)
+    }
 
     fun init(context: Context) {
         val fontFile = context.filesDir.child("font.ttf")

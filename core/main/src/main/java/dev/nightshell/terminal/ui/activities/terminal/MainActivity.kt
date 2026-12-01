@@ -220,22 +220,11 @@ class MainActivity : ComponentActivity() {
 
     private fun runScript(script: File, mode: Int, custom: CustomSession?) {
         val binder = viewModel.sessionBinder ?: return
-        val terminal = terminalViewModel.terminalView ?: return
-        val client = TerminalBackEnd(terminal, this)
+        val client = TerminalBackEnd(this, binder)
         val pendingCommand = MkSession.buildScriptPendingCommand(this, script, mode, custom)
-        val id = generateUniqueSessionId(binder.getService().sessionList.keys.toList())
+        val id = binder.uniqueSessionId(script.nameWithoutExtension.ifBlank { "script" })
         binder.createSession(id, client, mode, pendingCommand)
         terminalViewModel.changeSession(this, binder, id)
         pendingScript = null
-    }
-
-    private fun generateUniqueSessionId(existingIds: List<String>): String {
-        var index = 1
-        var newId: String
-        do {
-            newId = "script$index"
-            index++
-        } while (newId in existingIds)
-        return newId
     }
 }

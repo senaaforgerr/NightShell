@@ -28,6 +28,7 @@ import androidx.compose.ui.unit.dp
 import androidx.navigation.NavController
 import dev.nightshell.resources.strings
 import dev.nightshell.terminal.service.SessionService
+import dev.nightshell.terminal.service.SessionStatus
 import dev.nightshell.terminal.ui.routes.MainActivityRoutes
 
 @Composable
@@ -127,6 +128,7 @@ fun TerminalDrawer(
                     key = { _, sessionId -> sessionId }
                 ) { index, sessionId ->
                     val isSelected = sessionId == service?.currentSession?.value?.first
+                    val isExited = service?.sessionStatus?.get(sessionId) == SessionStatus.EXITED
                     SelectableCard(
                         selected = isSelected,
                         onSelect = { onSessionSelected(sessionId) },
@@ -137,12 +139,20 @@ fun TerminalDrawer(
                             modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text(
-                                text = sessionId,
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
-                                modifier = Modifier.weight(1f)
-                            )
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = sessionId,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold
+                                )
+                                if (isExited) {
+                                    Text(
+                                        text = stringResource(strings.session_exited),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.error
+                                    )
+                                }
+                            }
 
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
@@ -188,19 +198,16 @@ fun TerminalDrawer(
                                     )
                                 }
 
-                                // Delete Button (if not only session)
-                                if (!isSelected || sessions.size > 1) {
-                                    IconButton(
-                                        onClick = { sessionBinder?.terminateSession(sessionId) },
-                                        modifier = Modifier.size(32.dp)
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Outlined.Delete,
-                                            contentDescription = null,
-                                            modifier = Modifier.size(18.dp),
-                                            tint = MaterialTheme.colorScheme.error
-                                        )
-                                    }
+                                IconButton(
+                                    onClick = { sessionBinder?.terminateSession(sessionId) },
+                                    modifier = Modifier.size(32.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.Delete,
+                                        contentDescription = stringResource(strings.shortcut_close_session),
+                                        modifier = Modifier.size(18.dp),
+                                        tint = MaterialTheme.colorScheme.error
+                                    )
                                 }
                             }
                         }

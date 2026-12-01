@@ -5,9 +5,12 @@ import android.graphics.BitmapFactory
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -30,12 +33,12 @@ import androidx.navigation.NavController
 import dev.nightshell.components.compose.preferences.base.PreferenceGroup
 import dev.nightshell.libcommons.child
 import dev.nightshell.resources.strings
+import dev.nightshell.terminal.service.SessionStatus
 import dev.nightshell.terminal.ui.activities.terminal.MainActivity
 import dev.nightshell.terminal.ui.activities.terminal.MainViewModel
 import dev.nightshell.terminal.ui.components.SetStatusBarTextColor
 import dev.nightshell.terminal.ui.screens.settings.SettingsCard
 import dev.nightshell.terminal.ui.screens.settings.WorkingMode
-import dev.nightshell.terminal.ui.screens.terminal.virtualkeys.VirtualKeysListener
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -58,7 +61,11 @@ fun TerminalScreen(
     var showAddDialog by remember { mutableStateOf(false) }
 
     val sessionBinder = mainViewModel.sessionBinder
-    
+
+    LaunchedEffect(sessionBinder) {
+        sessionBinder?.getService()?.refreshSessionStatus()
+    }
+
     LaunchedEffect(isDarkActive) {
         withContext(Dispatchers.IO) {
             if (context.filesDir.child("background").exists().not()) {
@@ -74,10 +81,6 @@ fun TerminalScreen(
             }
         }
     }
-    terminalViewModel.virtualKeysView?.apply {
-        virtualKeysViewClient = terminalViewModel.terminalView?.mTermSession?.let { VirtualKeysListener(it) }
-        buttonTextColor = TerminalUtils.getViewColor()
-    }
 
     BackHandler(enabled = drawerState.isOpen) {
         scope.launch { drawerState.close() }
@@ -87,22 +90,25 @@ fun TerminalScreen(
     SetStatusBarTextColor(isDarkIcons = isDarkIcons)
 
     if (showAddDialog && sessionBinder != null) {
+        val binder = sessionBinder
         AddSessionDialog(
             onDismiss = { showAddDialog = false },
             onCreateSession = { mode ->
-                val sessionId = generateUniqueSessionId(sessionBinder.getService().sessionList.keys.toList())
-                val terminal = terminalViewModel.terminalView ?: return@AddSessionDialog
-                val client = TerminalBackEnd(terminal, mainActivity)
-                sessionBinder.createSession(sessionId, client, mode)
-                terminalViewModel.changeSession(context, sessionBinder, sessionId)
+                val sessionId = binder.nextSessionId()
+                binder.createSession(sessionId, TerminalBackEnd(mainActivity, binder), mode)
+                terminalViewModel.changeSession(context, binder, sessionId)
                 showAddDialog = false
             },
             onCreateCustomSession = { custom ->
-                val terminal = terminalViewModel.terminalView ?: return@AddSessionDialog
-                val client = TerminalBackEnd(terminal, mainActivity)
+                val sessionId = binder.uniqueSessionId(custom.name)
                 val pendingCommand = MkSession.buildCustomPendingCommand(context, custom)
-                sessionBinder.createSession(custom.name, client, WorkingMode.UBUNTU, pendingCommand)
-                terminalViewModel.changeSession(context, sessionBinder, custom.name)
+                binder.createSession(
+                    sessionId,
+                    TerminalBackEnd(mainActivity, binder),
+                    WorkingMode.UBUNTU,
+                    pendingCommand
+                )
+                terminalViewModel.changeSession(context, binder, sessionId)
                 showAddDialog = false
             }
         )
@@ -127,7 +133,7 @@ fun TerminalScreen(
         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             BackgroundImage(terminalViewModel)
 
-            Column {
+            Column(modifier = Modifier.fillMaxSize()) {
                 if (terminalViewModel.showToolbar) {
                     TerminalTopBar(
                         sessionBinder = sessionBinder,
@@ -143,18 +149,108 @@ fun TerminalScreen(
                 }
 
                 if (sessionBinder != null) {
-                    TerminalViewLayout(
-                        viewModel = terminalViewModel,
-                        mainActivity = mainActivity,
-                        sessionBinder = sessionBinder,
+                    val binder = sessionBinder
+                    val service = binder.getService()
+                    val currentId = service.currentSession.value.first
+                    val currentStatus = service.sessionStatus[currentId]
+
+                    Column(
                         modifier = Modifier
-                            .imePadding()
-                            .navigationBarsPadding()
+                            .weight(1f)
+                            .fillMaxWidth()
                             .padding(top = topPadding)
-                            .fillMaxSize()
+                    ) {
+                        SessionTabBar(
+                            sessionBinder = binder,
+                            onSelect = { id -> terminalViewModel.changeSession(context, binder, id) },
+                            onClose = { id -> binder.terminateSession(id) },
+                            onAdd = { showAddDialog = true }
+                        )
+
+                        if (currentId.isNotBlank() && currentStatus == SessionStatus.EXITED) {
+                            ExitedSessionBar(
+                                onRestart = { terminalViewModel.restartSession(context, binder, currentId) }
+                            )
+                        }
+
+                        if (currentId.isNotBlank()) {
+                            TerminalViewLayout(
+                                viewModel = terminalViewModel,
+                                mainActivity = mainActivity,
+                                sessionBinder = binder,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxWidth()
+                                    .imePadding()
+                                    .navigationBarsPadding()
+                            )
+                        } else {
+                            EmptySessions(
+                                onAdd = { showAddDialog = true },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxWidth()
+                            )
+                        }
+                    }
+                } else {
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth()
+                            .padding(top = topPadding)
                     )
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun ExitedSessionBar(onRestart: () -> Unit) {
+    Surface(
+        color = MaterialTheme.colorScheme.errorContainer,
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = stringResource(strings.session_exited),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onErrorContainer,
+                modifier = Modifier.weight(1f)
+            )
+            TextButton(onClick = onRestart) {
+                Text(
+                    text = stringResource(strings.restart_session),
+                    color = MaterialTheme.colorScheme.onErrorContainer
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun EmptySessions(onAdd: () -> Unit, modifier: Modifier = Modifier) {
+    Column(
+        modifier = modifier,
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
+    ) {
+        Text(
+            text = stringResource(strings.no_sessions),
+            style = MaterialTheme.typography.titleMedium
+        )
+        Text(
+            text = stringResource(strings.no_sessions_desc),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(top = 4.dp, bottom = 12.dp)
+        )
+        Button(onClick = onAdd) {
+            Text(stringResource(strings.shortcut_new_session))
         }
     }
 }
@@ -210,14 +306,4 @@ private fun AddSessionDialog(
             }
         }
     }
-}
-
-private fun generateUniqueSessionId(existingIds: List<String>): String {
-    var index = 1
-    var newId: String
-    do {
-        newId = "main$index"
-        index++
-    } while (newId in existingIds)
-    return newId
 }
