@@ -14,12 +14,13 @@
 
 
     <application
-        android:name="com.rk.terminal.App"
+        android:name="dev.nightshell.terminal.App"
         android:allowBackup="true"
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:enableOnBackInvokedCallback="true"
         android:fullBackupContent="@xml/backup_rules"
         android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher_round"
         android:label="@string/app_name"
         android:networkSecurityConfig="@xml/network_security_config"
         android:requestLegacyExternalStorage="true"
@@ -27,7 +28,7 @@
         android:theme="@style/Theme.Karbon"
         tools:targetApi="tiramisu">
 
-        <service android:name="com.rk.terminal.service.SessionService"
+        <service android:name="dev.nightshell.terminal.service.SessionService"
             android:exported="false"
             android:foregroundServiceType="specialUse" />
 
@@ -42,7 +43,7 @@
         </provider>
 
         <activity
-            android:name="com.rk.terminal.ui.activities.terminal.MainActivity"
+            android:name="dev.nightshell.terminal.ui.activities.terminal.MainActivity"
             android:exported="true"
             android:label="@string/app_name"
             android:launchMode="singleTop"

@@ -4,7 +4,7 @@ plugins {
 }
 
 android {
-    namespace = "org.robok.engine.core.components"
+    namespace = "dev.nightshell.components"
     compileSdk = 36
     
     defaultConfig {

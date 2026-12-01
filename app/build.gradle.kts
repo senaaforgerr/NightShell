@@ -7,7 +7,7 @@ plugins {
 
 
 android {
-    namespace = "com.rk.application"
+    namespace = "dev.nightshell.app"
     compileSdk = 37
 
 
@@ -87,22 +87,22 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro"
             )
             signingConfig = signingConfigs.getByName("release")
-            resValue("string","app_name","ReTerminal")
+            resValue("string","app_name","NightShell")
         }
         debug{
             applicationIdSuffix = ".debug"
             versionNameSuffix = "-DEBUG"
-            resValue("string","app_name","ReTerminal-Debug")
+            resValue("string","app_name","NightShell-Debug")
         }
     }
 
     
     defaultConfig {
-        applicationId = "com.rk.terminal"
+        applicationId = "dev.nightshell.app"
         minSdk = 26
         targetSdk = 37
-        versionCode = 10
-        versionName = "1.3.0"
+        versionCode = 1
+        versionName = "0.1.0"
         vectorDrawables {
             useSupportLibrary = true
         }

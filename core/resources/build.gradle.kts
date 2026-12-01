@@ -3,7 +3,7 @@ plugins {
 }
 
 android {
-    namespace = "com.rk.resources"
+    namespace = "dev.nightshell.resources"
     compileSdk = 36
 
     lint.disable += "MissingTranslation"

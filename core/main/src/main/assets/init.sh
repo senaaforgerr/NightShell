@@ -20,13 +20,13 @@ fi
 
 if [ "$#" -eq 0 ]; then
     if [ ! -f /etc/reterm_provisioned ]; then
-        echo "ReTerminal: first boot setup - apk update, apk upgrade, installing bash curl git"
+        echo "NightShell: first boot setup - apk update, apk upgrade, installing bash curl git"
         if apk update && apk upgrade && apk add bash curl git; then
             sed -i '/^root:/s|/bin/sh$|/bin/bash|' /etc/passwd
             touch /etc/reterm_provisioned
-            echo "ReTerminal: first boot setup finished"
+            echo "NightShell: first boot setup finished"
         else
-            echo "ReTerminal: first boot setup failed, will retry next session"
+            echo "NightShell: first boot setup failed, will retry next session"
         fi
     fi
 
@@ -46,7 +46,7 @@ if [ "$#" -eq 0 ]; then
             if [ -x /bin/bash ]; then
                 shell_bin=/bin/bash
             else
-                echo "ReTerminal: bash is not available, falling back to default shell"
+                echo "NightShell: bash is not available, falling back to default shell"
             fi
             ;;
         2)
