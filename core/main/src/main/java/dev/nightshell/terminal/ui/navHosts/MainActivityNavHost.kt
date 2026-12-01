@@ -50,7 +50,7 @@ fun MainActivityNavHost(
                 UpdateStatusBar(mainActivity.window, show)
                 TerminalScreen(mainActivity = mainActivity, navController = navController)
             } else {
-                SetupScreen(mainActivity = mainActivity, navController = navController)
+                SetupScreen()
             }
         }
         

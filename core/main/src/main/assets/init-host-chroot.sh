@@ -1,24 +1,24 @@
 #!/bin/sh
 SU="/system/bin/su"
-ALPINE_DIR=$PREFIX/local/alpine
+UBUNTU_DIR=$PREFIX/local/ubuntu
 
-mkdir -p $ALPINE_DIR
-
-if [ -z "$(ls -A "$ALPINE_DIR" | grep -vE '^(root|tmp)$')" ]; then
-    tar -xf "$PREFIX/files/alpine.tar.gz" -C "$ALPINE_DIR"
+if [ ! -f "$UBUNTU_DIR/etc/os-release" ]; then
+    echo "NightShell: Ubuntu rootfs is missing. Open NightShell and finish setup."
+    exit 1
 fi
 
-if [ -f "$BIN/rm" ]; then
-    rm -f "$ALPINE_DIR/bin/rm"
-    cp "$BIN/rm" "$ALPINE_DIR/bin/rm"
-    chmod +x "$ALPINE_DIR/bin/rm"
-fi
+for dir in dev proc sys tmp root; do
+    if [ ! -d "$UBUNTU_DIR/$dir" ]; then
+        mkdir -p "$UBUNTU_DIR/$dir"
+    fi
+done
+chmod 1777 "$UBUNTU_DIR/tmp" 2>/dev/null
 
 MOUNTS=""
 
 mnt_bind() {
     src="$1"
-    dst="$ALPINE_DIR${2:-$1}"
+    dst="$UBUNTU_DIR${2:-$1}"
     if [ -e "$src" ] && [ ! -e "$dst" ]; then
         mkdir -p "$(dirname "$dst")" 2>/dev/null
         if [ -d "$src" ]; then
@@ -58,17 +58,7 @@ if [ -e "/proc/self/fd/0" ]; then mnt_bind /proc/self/fd/0 /dev/stdin; fi
 if [ -e "/proc/self/fd/1" ]; then mnt_bind /proc/self/fd/1 /dev/stdout; fi
 if [ -e "/proc/self/fd/2" ]; then mnt_bind /proc/self/fd/2 /dev/stderr; fi
 
-if [ ! -d "$PREFIX/local/alpine/tmp" ]; then
-    $SU -c "mkdir -p '$PREFIX/local/alpine/tmp' && chmod 1777 '$PREFIX/local/alpine/tmp'"
-fi
-mnt_bind "$PREFIX/local/alpine/tmp" /dev/shm
-
-if [ -e "$PREFIX/local/stat" ]; then
-    $SU -c "cp '$PREFIX/local/stat' '$ALPINE_DIR/proc/stat'" 2>/dev/null
-fi
-if [ -e "$PREFIX/local/vmstat" ]; then
-    $SU -c "cp '$PREFIX/local/vmstat' '$ALPINE_DIR/proc/vmstat'" 2>/dev/null
-fi
+mnt_bind "$UBUNTU_DIR/tmp" /dev/shm
 
 cleanup() {
     for m in $MOUNTS; do
@@ -77,5 +67,5 @@ cleanup() {
 }
 trap cleanup EXIT INT TERM
 
-$SU -c "'$CHROOT' '$ALPINE_DIR' /usr/bin/env -i HOME=/root PATH=/bin:/sbin:/usr/bin:/usr/sbin RETERM_LOGIN_SHELL=${RETERM_LOGIN_SHELL:-0} sh '$PREFIX/local/bin/init' $*"
+$SU -c "'$CHROOT' '$UBUNTU_DIR' /usr/bin/env -i HOME=/root PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin LANG=C.UTF-8 TERM=xterm-256color RETERM_LOGIN_SHELL=${RETERM_LOGIN_SHELL:-0} sh '$PREFIX/local/bin/init' $*"
 cleanup

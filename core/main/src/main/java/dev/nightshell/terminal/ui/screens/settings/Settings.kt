@@ -63,7 +63,7 @@ fun SettingsCard(
 }
 
 object WorkingMode {
-    const val ALPINE = 0
+    const val UBUNTU = 0
     const val ANDROID = 1
 }
 
@@ -77,7 +77,7 @@ object LoginShell {
     const val DISTRO = 0
     const val BASH = 1
     const val SH = 2
-    const val ASH = 3
+    const val DASH = 3
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -104,14 +104,14 @@ fun Settings(
     ) {
         PreferenceGroup(heading = stringResource(strings.default_working_mode)) {
             WorkingModeOption(
-                title = "Alpine",
-                description = stringResource(strings.alpine_desc),
-                selected = !defaultIsCustom && selectedWorkingMode == WorkingMode.ALPINE
+                title = stringResource(strings.ubuntu_title),
+                description = stringResource(strings.ubuntu_desc),
+                selected = !defaultIsCustom && selectedWorkingMode == WorkingMode.UBUNTU
             ) {
                 defaultIsCustom = false
                 Settings.default_is_custom = false
-                selectedWorkingMode = WorkingMode.ALPINE
-                Settings.working_Mode = WorkingMode.ALPINE
+                selectedWorkingMode = WorkingMode.UBUNTU
+                Settings.working_Mode = WorkingMode.UBUNTU
             }
             WorkingModeOption(
                 title = "Android",
@@ -151,7 +151,7 @@ fun Settings(
         PreferenceGroup(heading = "Login Shell") {
             LoginShellOption(
                 title = "Distro default",
-                description = "ash on Alpine, sh on Wolfi",
+                description = "bash on Ubuntu",
                 mode = LoginShell.DISTRO,
                 currentMode = selectedLoginShell
             ) {
@@ -160,7 +160,7 @@ fun Settings(
             }
             LoginShellOption(
                 title = "bash",
-                description = "/bin/bash (runs apk add bash if missing)",
+                description = "/bin/bash (installed by default)",
                 mode = LoginShell.BASH,
                 currentMode = selectedLoginShell
             ) {
@@ -177,9 +177,9 @@ fun Settings(
                 Settings.login_shell = it
             }
             LoginShellOption(
-                title = "ash",
-                description = "/bin/ash",
-                mode = LoginShell.ASH,
+                title = "dash",
+                description = "/bin/dash",
+                mode = LoginShell.DASH,
                 currentMode = selectedLoginShell
             ) {
                 selectedLoginShell = it

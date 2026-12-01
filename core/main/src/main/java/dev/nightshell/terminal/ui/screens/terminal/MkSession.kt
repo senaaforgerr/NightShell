@@ -1,9 +1,8 @@
 package dev.nightshell.terminal.ui.screens.terminal
 
 import android.content.Context
-import dev.nightshell.libcommons.alpineHomeDir
+import dev.nightshell.libcommons.ubuntuHomeDir
 import dev.nightshell.libcommons.child
-import dev.nightshell.libcommons.createFileIfNot
 import dev.nightshell.libcommons.localBinDir
 import dev.nightshell.libcommons.localDir
 import dev.nightshell.libcommons.localLibDir
@@ -37,44 +36,25 @@ object MkSession {
                 "EXTERNAL_STORAGE" to System.getenv("EXTERNAL_STORAGE")
             )
 
-            val workingDir = pendingCommand?.workingDir ?: alpineHomeDir().path
+            val workingDir = pendingCommand?.workingDir ?: ubuntuHomeDir().path
 
             val useChroot = Rootfs.execMode.value == ExecMode.CHROOT
 
             val initFile: File = localBinDir().child("init-host")
-            if (initFile.exists().not()) {
-                initFile.createFileIfNot()
-                assets.open("init-host.sh").bufferedReader().use { it.readText() }.let {
-                    initFile.writeText(it)
-                }
-            }
+            initFile.writeText(
+                assets.open("init-host.sh").bufferedReader().use { it.readText() }
+            )
 
             val initChrootFile: File = localBinDir().child("init-host-chroot")
-            if (useChroot && initChrootFile.exists().not()) {
-                initChrootFile.createFileIfNot()
-                assets.open("init-host-chroot.sh").bufferedReader().use { it.readText() }.let {
-                    initChrootFile.writeText(it)
-                }
+            if (useChroot) {
+                initChrootFile.writeText(
+                    assets.open("init-host-chroot.sh").bufferedReader().use { it.readText() }
+                )
             }
 
-            localBinDir().child("init").apply {
-                if (exists().not()) {
-                    createFileIfNot()
-                    assets.open("init.sh").bufferedReader().use { it.readText() }.let {
-                        writeText(it)
-                    }
-                }
-            }
-
-            localBinDir().child("rm").apply {
-                if (exists().not()) {
-                    createFileIfNot()
-                    assets.open("rm-wrapper.sh").bufferedReader().use { it.readText() }.let {
-                        writeText(it)
-                    }
-                    setExecutable(true)
-                }
-            }
+            localBinDir().child("init").writeText(
+                assets.open("init.sh").bufferedReader().use { it.readText() }
+            )
 
             val env = mutableListOf(
                 "PATH=${System.getenv("PATH")}:/sbin:${localBinDir().absolutePath}",
@@ -126,7 +106,7 @@ object MkSession {
 
             val args: Array<String>
             val shell = if (pendingCommand == null) {
-                args = if (workingMode == WorkingMode.ALPINE) {
+                args = if (workingMode == WorkingMode.UBUNTU) {
                     val targetInit = if (useChroot) initChrootFile else initFile
                     arrayOf("-c",targetInit.absolutePath)
                 } else {
@@ -212,7 +192,7 @@ object MkSession {
                     env = null
                 )
             }
-        } else if (workingMode == WorkingMode.ALPINE) {
+        } else if (workingMode == WorkingMode.UBUNTU) {
             val initFile = context.localBinDir()
                 .child(if (Rootfs.execMode.value == ExecMode.CHROOT) "init-host-chroot" else "init-host")
             PendingCommand(

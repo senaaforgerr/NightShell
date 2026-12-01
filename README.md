@@ -10,7 +10,7 @@ keeps the same MIT license.
 
 - Basic terminal with multiple live sessions
 - Virtual keys and configurable keyboard shortcuts
-- Alpine Linux environment via bundled PRoot
+- Ubuntu 26.04 LTS environment via bundled PRoot (downloaded on first launch)
 - Dynamic color and AMOLED themes
 
 ## Build

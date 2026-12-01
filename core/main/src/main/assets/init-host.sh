@@ -1,16 +1,16 @@
-ALPINE_DIR=$PREFIX/local/alpine
+UBUNTU_DIR=$PREFIX/local/ubuntu
 
-mkdir -p $ALPINE_DIR
-
-if [ -z "$(ls -A "$ALPINE_DIR" | grep -vE '^(root|tmp)$')" ]; then
-    tar -xf "$PREFIX/files/alpine.tar.gz" -C "$ALPINE_DIR"
+if [ ! -f "$UBUNTU_DIR/etc/os-release" ]; then
+    echo "NightShell: Ubuntu rootfs is missing. Open NightShell and finish setup."
+    exit 1
 fi
 
-if [ -f "$BIN/rm" ]; then
-    rm -f "$ALPINE_DIR/bin/rm"
-    cp "$BIN/rm" "$ALPINE_DIR/bin/rm"
-    chmod +x "$ALPINE_DIR/bin/rm"
-fi
+for dir in dev proc sys tmp root; do
+    if [ ! -d "$UBUNTU_DIR/$dir" ]; then
+        mkdir -p "$UBUNTU_DIR/$dir"
+    fi
+done
+chmod 1777 "$UBUNTU_DIR/tmp" 2>/dev/null
 
 ARGS="--kill-on-exit"
 ARGS="$ARGS -w /"
@@ -53,20 +53,13 @@ if [ -e "/proc/self/fd/2" ]; then
   ARGS="$ARGS -b /proc/self/fd/2:/dev/stderr"
 fi
 
-
-ARGS="$ARGS -b $PREFIX"
 ARGS="$ARGS -b /sys"
+ARGS="$ARGS -b $UBUNTU_DIR/tmp:/dev/shm"
 
-if [ ! -d "$PREFIX/local/alpine/tmp" ]; then
- mkdir -p "$PREFIX/local/alpine/tmp"
- chmod 1777 "$PREFIX/local/alpine/tmp"
-fi
-ARGS="$ARGS -b $PREFIX/local/alpine/tmp:/dev/shm"
-
-ARGS="$ARGS -r $PREFIX/local/alpine"
+ARGS="$ARGS -r $UBUNTU_DIR"
 ARGS="$ARGS -0"
 ARGS="$ARGS --link2symlink"
 ARGS="$ARGS --sysvipc"
 ARGS="$ARGS -L"
 
-$PROOT $ARGS sh $PREFIX/local/bin/init "$@"
+$PROOT $ARGS sh "$PREFIX/local/bin/init" "$@"

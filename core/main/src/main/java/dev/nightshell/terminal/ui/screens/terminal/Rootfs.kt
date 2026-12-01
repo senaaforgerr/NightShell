@@ -2,8 +2,6 @@ package dev.nightshell.terminal.ui.screens.terminal
 
 import android.content.Context
 import androidx.compose.runtime.mutableStateOf
-import dev.nightshell.libcommons.child
-import dev.nightshell.libcommons.localDir
 import dev.nightshell.settings.Settings
 import java.io.File
 
@@ -17,6 +15,10 @@ enum class ExecMode(val value: Int) {
 }
 
 object Rootfs {
+    const val ROOTFS_DIR = "ubuntu"
+    const val ARCHIVE_NAME = "ubuntu-base.tar.gz"
+    const val MARKER_NAME = ".nightshell-rootfs"
+
     var isInstalled = mutableStateOf(false)
     var execMode = mutableStateOf(ExecMode.fromInt(Settings.exec_mode))
 
@@ -30,9 +32,9 @@ object Rootfs {
     }
 
     fun isRootfsInstalled(context: Context): Boolean {
-        val alpineDir = context.localDir().child("alpine")
-        val isExtracted = alpineDir.exists() && (alpineDir.list()?.any { it != "root" && it != "tmp" } == true)
-        val isArchivePresent = context.filesDir.child("alpine.tar.gz").exists()
-        return isExtracted || isArchivePresent
+        val rootfs = File(context.filesDir.parentFile, "local/$ROOTFS_DIR")
+        return File(rootfs, MARKER_NAME).isFile &&
+            File(rootfs, "etc/os-release").isFile &&
+            File(rootfs, "bin/bash").exists()
     }
 }

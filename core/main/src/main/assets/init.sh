@@ -1,59 +1,62 @@
-set -e  # Exit immediately on Failure
+set -e
 
-export PATH=/bin:/sbin:/usr/bin:/usr/sbin:/usr/share/bin:/usr/share/sbin:/usr/local/bin:/usr/local/sbin:/system/bin:/system/xbin
+export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/system/bin:/system/xbin
 export HOME=/root
+export LANG=C.UTF-8
+export DEBIAN_FRONTEND=noninteractive
+[ -n "$TERM" ] || export TERM=xterm-256color
 
 if [ ! -s /etc/resolv.conf ]; then
-    echo "nameserver 8.8.8.8" > /etc/resolv.conf
+    {
+        echo "nameserver 8.8.8.8"
+        echo "nameserver 1.1.1.1"
+    } > /etc/resolv.conf
 fi
 
-
-export PS1='\[\033[01;32m\]\u@reterm\[\033[00m\]:\[\033[01;34m\]\w\[\033[00m\]\$ '
-# shellcheck disable=SC2034
-export PIP_BREAK_SYSTEM_PACKAGES=1
-
-#fix linker warning
-if [[ ! -f /linkerconfig/ld.config.txt ]];then
+# fix linker warning
+if [ ! -f /linkerconfig/ld.config.txt ]; then
     mkdir -p /linkerconfig
     touch /linkerconfig/ld.config.txt
 fi
 
 if [ "$#" -eq 0 ]; then
-    if [ ! -f /etc/reterm_provisioned ]; then
-        echo "NightShell: first boot setup - apk update, apk upgrade, installing bash curl git"
-        if apk update && apk upgrade && apk add bash curl git; then
-            sed -i '/^root:/s|/bin/sh$|/bin/bash|' /etc/passwd
-            touch /etc/reterm_provisioned
+    if [ ! -f /etc/nightshell_provisioned ]; then
+        echo "NightShell: first boot setup - apt update, apt upgrade, installing curl git"
+        if apt-get update \
+            && apt-get -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold -y upgrade \
+            && apt-get -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold -y install --no-install-recommends curl git ca-certificates; then
+            touch /etc/nightshell_provisioned
             echo "NightShell: first boot setup finished"
         else
             echo "NightShell: first boot setup failed, will retry next session"
         fi
     fi
 
-    source /etc/profile
-    export PS1='\[\033[01;32m\]\u@reterm\[\033[00m\]:\[\033[01;34m\]\w\[\033[00m\]\$ '
-    cd $HOME
+    . /etc/profile 2>/dev/null || true
+    export PS1='\u@nightshell:\w\$ '
+    cd "$HOME" || true
     if [ -f /initrc ]; then
-        source /initrc
+        . /initrc
     fi
 
-    shell_bin=/bin/ash
+    shell_bin=/bin/bash
     case "${RETERM_LOGIN_SHELL:-0}" in
         1)
             if [ ! -x /bin/bash ]; then
-                apk add bash || true
+                apt-get -y install bash || true
             fi
             if [ -x /bin/bash ]; then
                 shell_bin=/bin/bash
             else
                 echo "NightShell: bash is not available, falling back to default shell"
+                shell_bin=/bin/sh
             fi
             ;;
         2)
             shell_bin=/bin/sh
             ;;
         3)
-            shell_bin=/bin/ash
+            shell_bin=/bin/dash
             ;;
     esac
     exec "$shell_bin"
