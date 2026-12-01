@@ -261,7 +261,7 @@ fun FileManagerScreen(
                                 onDismiss = { sortMenu = false },
                                 onSelect = {
                                     sortMenu = false
-                                    viewModel.setSort(it)
+                                    viewModel.updateSort(it)
                                 }
                             )
                         }
@@ -307,7 +307,7 @@ fun FileManagerScreen(
                                     },
                                     onClick = {
                                         moreMenu = false
-                                        viewModel.setShowHidden(!viewModel.showHidden)
+                                        viewModel.updateShowHidden(!viewModel.showHidden)
                                     }
                                 )
                                 DropdownMenuItem(
@@ -385,7 +385,7 @@ fun FileManagerScreen(
             if (searchOpen) {
                 OutlinedTextField(
                     value = viewModel.query,
-                    onValueChange = viewModel::setQuery,
+                    onValueChange = viewModel::updateQuery,
                     placeholder = { Text(stringResource(strings.search)) },
                     leadingIcon = { Icon(Icons.Outlined.Search, null) },
                     trailingIcon = {

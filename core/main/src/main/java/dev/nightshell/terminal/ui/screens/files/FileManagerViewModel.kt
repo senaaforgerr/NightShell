@@ -131,17 +131,17 @@ class FileManagerViewModel(application: Application) : AndroidViewModel(applicat
 
     fun refresh() = load()
 
-    fun setShowHidden(value: Boolean) {
+    fun updateShowHidden(value: Boolean) {
         showHidden = value
         load()
     }
 
-    fun setSort(value: FileSort) {
+    fun updateSort(value: FileSort) {
         sort = value
         load()
     }
 
-    fun setQuery(value: String) {
+    fun updateQuery(value: String) {
         query = value
         searchJob?.cancel()
         if (value.isBlank()) {
@@ -162,7 +162,7 @@ class FileManagerViewModel(application: Application) : AndroidViewModel(applicat
         }
     }
 
-    fun clearQuery() = setQuery("")
+    fun clearQuery() = updateQuery("")
 
     fun toggleSelection(item: FileItem) {
         val key = item.file.absolutePath
