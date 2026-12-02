@@ -13,6 +13,8 @@
 <p align="center">
   <a href="https://github.com/senaaforgerr/NightShell/actions/workflows/android.yml"><img src="https://img.shields.io/github/actions/workflow/status/senaaforgerr/NightShell/android.yml?branch=main&style=flat-square&label=CI" alt="Android CI"></a>
   <a href="https://github.com/senaaforgerr/NightShell/releases"><img src="https://img.shields.io/github/v/release/senaaforgerr/NightShell?style=flat-square&sort=semver" alt="Latest release"></a>
+  <a href="https://github.com/senaaforgerr/NightShell/releases/latest"><img src="https://img.shields.io/github/v/release/senaaforgerr/NightShell?style=flat-square&label=stable&sort=semver" alt="Stable version"></a>
+  <a href="https://github.com/senaaforgerr/NightShell/releases"><img src="https://img.shields.io/github/downloads/senaaforgerr/NightShell/total?style=flat-square&label=downloads" alt="Total downloads"></a>
   <img src="https://img.shields.io/badge/Ubuntu-24.04-E95420?style=flat-square" alt="Ubuntu 24.04">
   <a href="#requirements"><img src="https://img.shields.io/badge/Android-8.0%2B-3ddc84?style=flat-square" alt="Android 8.0+"></a>
   <a href="LICENSE"><img src="https://img.shields.io/github/license/senaaforgerr/NightShell?style=flat-square" alt="MIT License"></a>

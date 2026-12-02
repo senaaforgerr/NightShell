@@ -230,7 +230,7 @@ object UbuntuInstaller {
             connectTimeout = CONNECT_TIMEOUT_MS
             readTimeout = READ_TIMEOUT_MS
             instanceFollowRedirects = true
-            setRequestProperty("User-Agent", "NightShell/0.1.0")
+            setRequestProperty("User-Agent", "NightShell/0.1.1")
             setRequestProperty("Accept-Encoding", "identity")
         }
 
