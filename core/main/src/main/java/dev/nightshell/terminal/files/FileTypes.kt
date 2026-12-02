@@ -146,9 +146,14 @@ object Format {
         }
     }
 
+    private val dateFormats = object : ThreadLocal<SimpleDateFormat>() {
+        override fun initialValue(): SimpleDateFormat =
+            SimpleDateFormat("dd MMM yyyy HH:mm", Locale.getDefault())
+    }
+
     fun date(millis: Long): String {
         if (millis <= 0L) return "-"
-        return SimpleDateFormat("dd MMM yyyy HH:mm", Locale.getDefault()).format(Date(millis))
+        return dateFormats.get()!!.format(Date(millis))
     }
 
     fun duration(seconds: Long): String {

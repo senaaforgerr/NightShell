@@ -16,7 +16,11 @@ class EditorTab(
     val bom: Boolean,
     lineEnding: String,
     lastModified: Long,
-    val readOnly: Boolean
+    val readOnly: Boolean,
+    previewMode: Boolean = false,
+    previewTruncated: Boolean = false,
+    previewBytes: Long = 0L,
+    totalBytes: Long = 0L
 ) {
     var text by mutableStateOf(initialText)
     var selection by mutableStateOf(TextRange.Zero)
@@ -27,6 +31,10 @@ class EditorTab(
     var fontSize by mutableStateOf(14f)
     var externalChange by mutableStateOf(false)
     var lastKnownModified by mutableStateOf(lastModified)
+    var preview by mutableStateOf(previewMode)
+    var previewTruncated by mutableStateOf(previewTruncated)
+    var previewBytes by mutableStateOf(previewBytes)
+    var totalBytes by mutableStateOf(totalBytes)
 
     val name: String get() = file.name
     val undoStack = ArrayDeque<Pair<String, TextRange>>()

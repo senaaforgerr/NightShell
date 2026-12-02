@@ -60,7 +60,12 @@ class App : Application(), ImageLoaderFactory {
             }
         }
 
-        ANRWatchDog().start()
+        // A watchdog that throws on a five second UI stall turns a slow frame into a
+        // hard crash. Keep it for development builds only; release builds rely on the
+        // platform ANR reporting instead of killing the process themselves.
+        if (BuildConfig.DEBUG) {
+            ANRWatchDog().start()
+        }
 
         UpdateManager(this).onUpdate()
 

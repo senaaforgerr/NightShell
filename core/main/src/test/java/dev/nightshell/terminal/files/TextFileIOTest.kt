@@ -1,6 +1,7 @@
 package dev.nightshell.terminal.files
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
@@ -66,6 +67,74 @@ class TextFileIOTest {
             } catch (_: IOException) {
                 // Expected: the editor must not silently truncate the document.
             }
+        } finally {
+            file.delete()
+        }
+    }
+
+    @Test
+    fun openUsesEditableModeForSmallFiles() {
+        val file = File.createTempFile("nightshell-text", ".txt")
+        try {
+            file.writeText("hello\nworld\n")
+
+            val opened = TextFileIO.open(file)
+
+            assertTrue(opened is TextFileIO.OpenResult.Editable)
+            assertEquals("hello\nworld\n", (opened as TextFileIO.OpenResult.Editable).document.text)
+        } finally {
+            file.delete()
+        }
+    }
+
+    @Test
+    fun openUsesPreviewForFilesAboveEditableLimit() {
+        val file = File.createTempFile("nightshell-text", ".txt")
+        try {
+            file.writeBytes(ByteArray((TextFileIO.MAX_EDITABLE_BYTES + 1).toInt()) { 'a'.code.toByte() })
+
+            val opened = TextFileIO.open(file)
+
+            assertTrue(opened is TextFileIO.OpenResult.Preview)
+            opened as TextFileIO.OpenResult.Preview
+            assertFalse(opened.truncated)
+            assertEquals(file.length(), opened.totalBytes)
+            assertEquals(file.length(), opened.previewBytes)
+            assertTrue(opened.text.length > TextFileIO.MAX_EDITABLE_CHARS)
+        } finally {
+            file.delete()
+        }
+    }
+
+    @Test
+    fun openTruncatesPreviewAbovePreviewLimit() {
+        val file = File.createTempFile("nightshell-text", ".txt")
+        try {
+            file.writeBytes(ByteArray((TextFileIO.MAX_PREVIEW_BYTES + 1).toInt()) { 'a'.code.toByte() })
+
+            val opened = TextFileIO.open(file)
+
+            assertTrue(opened is TextFileIO.OpenResult.Preview)
+            opened as TextFileIO.OpenResult.Preview
+            assertTrue(opened.truncated)
+            assertEquals(file.length(), opened.totalBytes)
+            assertEquals(TextFileIO.MAX_PREVIEW_BYTES, opened.previewBytes)
+            assertTrue(opened.text.length <= TextFileIO.MAX_PREVIEW_BYTES)
+        } finally {
+            file.delete()
+        }
+    }
+
+    @Test
+    fun openUsesPreviewForVeryLongLines() {
+        val file = File.createTempFile("nightshell-text", ".txt")
+        try {
+            file.writeText("a".repeat(TextFileIO.MAX_EDITABLE_LINE_CHARS + 1))
+
+            val opened = TextFileIO.open(file)
+
+            assertTrue(opened is TextFileIO.OpenResult.Preview)
+            assertFalse((opened as TextFileIO.OpenResult.Preview).truncated)
         } finally {
             file.delete()
         }

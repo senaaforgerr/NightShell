@@ -16,6 +16,8 @@ data class ProjectInfo(
 object ProjectDetector {
 
     private const val MAX_CACHE_ENTRIES = 256
+    private const val MAX_PROJECT_CHILDREN = 4_000
+    private const val MAX_MANIFEST_BYTES = 256 * 1024
 
     private data class Rule(val needle: String, val framework: String, val icon: String? = null)
 
@@ -301,14 +303,19 @@ object ProjectDetector {
     }
 
     private fun detectUncached(directory: File): ProjectInfo? {
-        val children = directory.listFiles() ?: return null
+        val names = directory.list() ?: return null
+        if (names.size > MAX_PROJECT_CHILDREN) return null
+        val nameSet = names.toHashSet()
         for (spec in specs) {
-            val manifest = children.firstOrNull { file ->
-                if (file.isDirectory) false
-                else if (spec.suffix) file.name.endsWith(spec.name) else file.name == spec.name
+            val manifestName = if (spec.suffix) {
+                names.firstOrNull { it.endsWith(spec.name) }
+            } else {
+                if (spec.name in nameSet) spec.name else null
             } ?: continue
-            val content = readCapped(manifest, 512 * 1024).lowercase()
-            val match = spec.rules.firstOrNull { content.contains(it.needle.lowercase()) }
+            val manifest = File(directory, manifestName)
+            if (!manifest.isFile) continue
+            val content = readCapped(manifest, MAX_MANIFEST_BYTES)
+            val match = spec.rules.firstOrNull { content.contains(it.needle, ignoreCase = true) }
             return if (match != null) {
                 ProjectInfo(match.framework, manifest.name, match.icon ?: spec.icon)
             } else {
@@ -322,7 +329,14 @@ object ProjectDetector {
         val length = file.length().coerceAtMost(limit.toLong()).toInt()
         if (length == 0) return@runCatching ""
         val buffer = ByteArray(length)
-        file.inputStream().use { it.read(buffer) }
-        String(buffer, Charsets.UTF_8)
+        file.inputStream().use { input ->
+            var offset = 0
+            while (offset < buffer.size) {
+                val read = input.read(buffer, offset, buffer.size - offset)
+                if (read <= 0) break
+                offset += read
+            }
+            String(buffer, 0, offset, Charsets.UTF_8)
+        }
     }.getOrDefault("")
 }

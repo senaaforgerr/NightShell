@@ -424,29 +424,44 @@ fun FileManagerScreen(
                             stringResource(strings.no_files)
                         }
                     )
-                    else -> LazyColumn(modifier = Modifier.fillMaxSize()) {
-                        items(
-                            items = viewModel.visibleItems,
-                            key = { it.file.absolutePath }
-                        ) { item ->
-                            FileRow(
-                                item = item,
-                                selected = item.file.absolutePath in viewModel.selection,
-                                resolver = resolver,
-                                onClick = {
-                                    if (viewModel.isSelecting) {
-                                        viewModel.toggleSelection(item)
-                                    } else {
-                                        openItem(context, navController, viewModel, item)
-                                    }
-                                },
-                                onLongClick = { viewModel.toggleSelection(item) },
-                                onInfo = { viewModel.showProperties(item) },
-                                onRename = { renameTarget = item },
-                                onShare = { shareFile(context, item.file) },
-                                onOpenWith = { openExternally(context, item.file, chooser = true) },
-                                onCopyPath = { copyPath(context, item.file.absolutePath) }
-                            )
+                    else -> Column(modifier = Modifier.fillMaxSize()) {
+                        if (viewModel.listingTruncated && viewModel.searchResults == null) {
+                            Surface(color = MaterialTheme.colorScheme.secondaryContainer) {
+                                Text(
+                                    text = "Showing first ${viewModel.items.size} of " +
+                                        "${viewModel.listingTotal} entries. Open a subfolder " +
+                                        "or use search to narrow the list.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 16.dp, vertical = 8.dp)
+                                )
+                            }
+                        }
+                        LazyColumn(modifier = Modifier.weight(1f)) {
+                            items(
+                                items = viewModel.visibleItems,
+                                key = { it.file.absolutePath }
+                            ) { item ->
+                                FileRow(
+                                    item = item,
+                                    selected = item.file.absolutePath in viewModel.selection,
+                                    resolver = resolver,
+                                    onClick = {
+                                        if (viewModel.isSelecting) {
+                                            viewModel.toggleSelection(item)
+                                        } else {
+                                            openItem(context, navController, viewModel, item)
+                                        }
+                                    },
+                                    onLongClick = { viewModel.toggleSelection(item) },
+                                    onInfo = { viewModel.showProperties(item) },
+                                    onRename = { renameTarget = item },
+                                    onShare = { shareFile(context, item.file) },
+                                    onOpenWith = { openExternally(context, item.file, chooser = true) },
+                                    onCopyPath = { copyPath(context, item.file.absolutePath) }
+                                )
+                            }
                         }
                     }
                 }

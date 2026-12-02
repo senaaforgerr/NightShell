@@ -37,6 +37,10 @@ class FileManagerViewModel(application: Application) : AndroidViewModel(applicat
         private set
     var items by mutableStateOf<List<FileItem>>(emptyList())
         private set
+    var listingTotal by mutableStateOf(0)
+        private set
+    var listingTruncated by mutableStateOf(false)
+        private set
     var roots by mutableStateOf<List<RootInfo>>(emptyList())
         private set
     var loading by mutableStateOf(false)
@@ -73,6 +77,7 @@ class FileManagerViewModel(application: Application) : AndroidViewModel(applicat
     private var conflictAnswer: CompletableDeferred<ConflictPolicy>? = null
     private var searchJob: Job? = null
     private var loadJob: Job? = null
+    private var propertiesJob: Job? = null
     private var loadGeneration = 0
 
     val visibleItems: List<FileItem> get() = searchResults ?: items
@@ -103,11 +108,13 @@ class FileManagerViewModel(application: Application) : AndroidViewModel(applicat
             loading = true
             error = null
             try {
-                val (list, rootInfos) = withContext(Dispatchers.IO) {
-                    repository.list(targetPath, targetHidden, targetSort) to repository.roots()
+                val (listing, rootInfos) = withContext(Dispatchers.IO) {
+                    repository.scan(targetPath, targetHidden, targetSort) to repository.roots()
                 }
                 if (generation != loadGeneration) return@launch
-                items = list
+                items = listing.items
+                listingTotal = listing.totalCount
+                listingTruncated = listing.truncated
                 roots = rootInfos
                 hasSharedAccess = StorageAccess.hasSharedAccess(getApplication())
             } catch (cancelled: CancellationException) {
@@ -115,6 +122,8 @@ class FileManagerViewModel(application: Application) : AndroidViewModel(applicat
             } catch (failure: Exception) {
                 if (generation != loadGeneration) return@launch
                 items = emptyList()
+                listingTotal = 0
+                listingTruncated = false
                 error = failure.message ?: "Cannot open ${targetPath.displayPath}"
             }
             if (generation == loadGeneration) loading = false
@@ -262,7 +271,14 @@ class FileManagerViewModel(application: Application) : AndroidViewModel(applicat
     }
 
     fun showProperties(item: FileItem) {
-        properties = repository.stat(item.path) ?: item
+        properties = item
+        propertiesJob?.cancel()
+        propertiesJob = viewModelScope.launch {
+            val detailed = withContext(Dispatchers.IO) {
+                repository.stat(item.path) ?: item
+            }
+            properties = detailed
+        }
     }
 
     fun dismissProperties() {
