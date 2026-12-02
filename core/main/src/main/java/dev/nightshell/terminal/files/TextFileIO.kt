@@ -68,7 +68,7 @@ object TextFileIO {
                 truncated = false
             )
         }
-        val bytes = readPrefix(file, MAX_PREVIEW_BYTES)
+        val bytes = readPrefix(file, MAX_PREVIEW_BYTES.toInt())
         val decoded = decodePrefix(bytes)
         val normalized = decoded.text.replace("\r\n", "\n").replace('\r', '\n')
         return OpenResult.Preview(
