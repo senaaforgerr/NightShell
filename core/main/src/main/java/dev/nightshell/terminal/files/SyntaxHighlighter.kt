@@ -24,7 +24,7 @@ data class SyntaxColors(
  */
 object SyntaxHighlighter {
 
-    private const val MAX_HIGHLIGHT_CHARS = 200_000
+    const val MAX_HIGHLIGHT_CHARS = 50_000
 
     fun highlight(
         text: String,

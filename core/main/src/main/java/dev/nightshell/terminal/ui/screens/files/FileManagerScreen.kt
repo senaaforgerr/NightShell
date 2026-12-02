@@ -95,6 +95,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -119,6 +120,7 @@ import dev.nightshell.terminal.files.Format
 import dev.nightshell.terminal.files.IconKind
 import dev.nightshell.terminal.files.IntelligentFileIconResolver
 import dev.nightshell.terminal.files.ProjectDetector
+import dev.nightshell.terminal.files.ResolvedIcon
 import dev.nightshell.terminal.files.StorageRoot
 import dev.nightshell.terminal.files.TrashStore
 import dev.nightshell.terminal.files.VPath
@@ -422,29 +424,44 @@ fun FileManagerScreen(
                             stringResource(strings.no_files)
                         }
                     )
-                    else -> LazyColumn(modifier = Modifier.fillMaxSize()) {
-                        items(
-                            items = viewModel.visibleItems,
-                            key = { it.file.absolutePath }
-                        ) { item ->
-                            FileRow(
-                                item = item,
-                                selected = item.file.absolutePath in viewModel.selection,
-                                resolver = resolver,
-                                onClick = {
-                                    if (viewModel.isSelecting) {
-                                        viewModel.toggleSelection(item)
-                                    } else {
-                                        openItem(context, navController, viewModel, item)
-                                    }
-                                },
-                                onLongClick = { viewModel.toggleSelection(item) },
-                                onInfo = { viewModel.showProperties(item) },
-                                onRename = { renameTarget = item },
-                                onShare = { shareFile(context, item.file) },
-                                onOpenWith = { openExternally(context, item.file, chooser = true) },
-                                onCopyPath = { copyPath(context, item.file.absolutePath) }
-                            )
+                    else -> Column(modifier = Modifier.fillMaxSize()) {
+                        if (viewModel.listingTruncated && viewModel.searchResults == null) {
+                            Surface(color = MaterialTheme.colorScheme.secondaryContainer) {
+                                Text(
+                                    text = "Showing first ${viewModel.items.size} of " +
+                                        "${viewModel.listingTotal} entries. Open a subfolder " +
+                                        "or use search to narrow the list.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 16.dp, vertical = 8.dp)
+                                )
+                            }
+                        }
+                        LazyColumn(modifier = Modifier.weight(1f)) {
+                            items(
+                                items = viewModel.visibleItems,
+                                key = { it.file.absolutePath }
+                            ) { item ->
+                                FileRow(
+                                    item = item,
+                                    selected = item.file.absolutePath in viewModel.selection,
+                                    resolver = resolver,
+                                    onClick = {
+                                        if (viewModel.isSelecting) {
+                                            viewModel.toggleSelection(item)
+                                        } else {
+                                            openItem(context, navController, viewModel, item)
+                                        }
+                                    },
+                                    onLongClick = { viewModel.toggleSelection(item) },
+                                    onInfo = { viewModel.showProperties(item) },
+                                    onRename = { renameTarget = item },
+                                    onShare = { shareFile(context, item.file) },
+                                    onOpenWith = { openExternally(context, item.file, chooser = true) },
+                                    onCopyPath = { copyPath(context, item.file.absolutePath) }
+                                )
+                            }
                         }
                     }
                 }
@@ -701,8 +718,16 @@ private fun FileRow(
     onCopyPath: () -> Unit
 ) {
     var menuOpen by remember { mutableStateOf(false) }
-    val icon = remember(item.file.absolutePath, item.lastModified, item.isDirectory) {
-        resolver.resolve(item, if (item.isDirectory) ProjectDetector.detect(item.file) else null)
+    val icon by produceState<ResolvedIcon?>(
+        initialValue = null,
+        item.file.absolutePath,
+        item.lastModified,
+        item.isDirectory
+    ) {
+        value = withContext(Dispatchers.IO) {
+            val project = if (item.isDirectory) ProjectDetector.detect(item.file) else null
+            resolver.resolve(item, project)
+        }
     }
     val subtitle = buildString {
         if (item.isDirectory) {
@@ -727,15 +752,18 @@ private fun FileRow(
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(modifier = Modifier.size(30.dp), contentAlignment = Alignment.Center) {
-            if (icon.asset != null) {
+            val resolved = icon
+            if (resolved?.asset != null) {
                 AsyncImage(
-                    model = "file:///android_asset/${icon.asset}",
+                    model = "file:///android_asset/${resolved.asset}",
                     contentDescription = null,
                     modifier = Modifier.size(24.dp)
                 )
             } else {
                 Icon(
-                    imageVector = fallbackIcon(icon.kind),
+                    imageVector = fallbackIcon(
+                        resolved?.kind ?: if (item.isDirectory) IconKind.FOLDER else IconKind.FILE
+                    ),
                     contentDescription = null,
                     modifier = Modifier.size(24.dp),
                     tint = MaterialTheme.colorScheme.primary

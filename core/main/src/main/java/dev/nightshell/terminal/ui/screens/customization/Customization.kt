@@ -2,7 +2,6 @@ package dev.nightshell.terminal.ui.screens.customization
 
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
-import android.graphics.Typeface
 import android.net.Uri
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -313,7 +312,7 @@ private fun FontSection(viewModel: TerminalViewModel) {
                 fontName = loadedName
                 fontExists = true
                 try {
-                    viewModel.setFont(Typeface.createFromFile(fontFile))
+                    viewModel.setFont(TerminalUtils.loadTypeface(context))
                 } catch (e: Exception) {
                     e.printStackTrace()
                     android.widget.Toast.makeText(context, "Failed to load font", android.widget.Toast.LENGTH_LONG).show()
@@ -341,7 +340,7 @@ private fun FontSection(viewModel: TerminalViewModel) {
                         fontFile.delete()
                         fontName = noFontSelected
                         Settings.custom_font_name = noFontSelected
-                        viewModel.setFont(Typeface.MONOSPACE)
+                        viewModel.setFont(TerminalUtils.loadTypeface(context))
                         fontExists = false
                     }
                 }) {

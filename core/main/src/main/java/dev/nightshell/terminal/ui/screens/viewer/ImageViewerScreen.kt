@@ -68,7 +68,6 @@ import androidx.exifinterface.media.ExifInterface
 import androidx.navigation.NavController
 import coil.compose.AsyncImage
 import dev.nightshell.resources.strings
-import dev.nightshell.terminal.files.FileKind
 import dev.nightshell.terminal.files.FileRepository
 import dev.nightshell.terminal.files.FileSort
 import dev.nightshell.terminal.files.FileTypes
@@ -133,9 +132,17 @@ fun ImageViewerScreen(navController: NavController) {
                 listOf(target)
             } else {
                 runCatching {
-                    repository.list(parent, false, FileSort.NAME_ASC)
-                        .filter { FileTypes.kind(it.file) == FileKind.IMAGE }
-                        .map { it.path }
+                    val listing = repository.scan(
+                        parent,
+                        false,
+                        FileSort.NAME_ASC,
+                        keep = { name, isDirectory ->
+                            !isDirectory && FileTypes.extensionOf(name) in FileTypes.imageExtensions
+                        }
+                    )
+                    val paths = listing.items.map { it.path }.toMutableList()
+                    if (target !in paths) paths.add(0, target)
+                    paths
                 }.getOrDefault(listOf(target))
             }
         }

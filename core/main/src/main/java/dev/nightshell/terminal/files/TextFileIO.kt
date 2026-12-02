@@ -18,9 +18,68 @@ data class TextDocument(
 
 object TextFileIO {
 
-    const val MAX_EDITABLE_BYTES = 2 * 1024 * 1024L
+    /**
+     * The Compose text field lays out the whole document on the UI thread. Above this
+     * size the editor switches to a read-only, line-virtualized preview instead of
+     * risking an ANR or an out-of-memory kill.
+     */
+    const val MAX_EDITABLE_BYTES = 512 * 1024L
+    const val MAX_EDITABLE_CHARS = 300_000
+    const val MAX_EDITABLE_LINES = 5_000
+    const val MAX_EDITABLE_LINE_CHARS = 4_000
+    const val MAX_PREVIEW_BYTES = 2 * 1024 * 1024L
     const val LF = "\n"
     const val CRLF = "\r\n"
+
+    sealed interface OpenResult {
+        data class Editable(val document: TextDocument) : OpenResult
+        data class Preview(
+            val text: String,
+            val charsetName: String,
+            val lineEnding: String,
+            val totalBytes: Long,
+            val previewBytes: Long,
+            val truncated: Boolean
+        ) : OpenResult
+    }
+
+    fun open(file: File): OpenResult {
+        val length = file.length()
+        if (length <= MAX_EDITABLE_BYTES) {
+            val document = readDocument(file, length)
+            if (isEditable(document.text)) return OpenResult.Editable(document)
+            return OpenResult.Preview(
+                text = document.text,
+                charsetName = document.charsetName,
+                lineEnding = document.lineEnding,
+                totalBytes = length,
+                previewBytes = length,
+                truncated = false
+            )
+        }
+        if (length <= MAX_PREVIEW_BYTES) {
+            val document = readDocument(file, length)
+            return OpenResult.Preview(
+                text = document.text,
+                charsetName = document.charsetName,
+                lineEnding = document.lineEnding,
+                totalBytes = length,
+                previewBytes = length,
+                truncated = false
+            )
+        }
+        val bytes = readPrefix(file, MAX_PREVIEW_BYTES.toInt())
+        val decoded = decodePrefix(bytes)
+        val normalized = decoded.text.replace("\r\n", "\n").replace('\r', '\n')
+        return OpenResult.Preview(
+            text = normalized,
+            charsetName = decoded.charsetName,
+            lineEnding = if (decoded.text.contains("\r\n")) CRLF else LF,
+            totalBytes = length,
+            previewBytes = bytes.size.toLong(),
+            truncated = true
+        )
+    }
 
     fun read(file: File, charsetName: String? = null): TextDocument {
         if (file.length() > MAX_EDITABLE_BYTES) {
@@ -28,6 +87,14 @@ object TextFileIO {
                 "File is too large for the text editor (${Format.bytes(file.length())}). Open it in the hex viewer."
             )
         }
+        return readDocument(file, file.length(), charsetName)
+    }
+
+    private fun readDocument(
+        file: File,
+        length: Long,
+        charsetName: String? = null
+    ): TextDocument {
         val bytes = file.readBytes()
         val decoded = decode(bytes, charsetName)
         val normalized = decoded.text.replace("\r\n", "\n").replace('\r', '\n')
@@ -37,8 +104,79 @@ object TextFileIO {
             bom = decoded.bom,
             lineEnding = if (decoded.text.contains("\r\n")) CRLF else LF,
             lastModified = file.lastModified(),
-            size = file.length()
+            size = length
         )
+    }
+
+    private fun isEditable(text: String): Boolean {
+        if (text.length > MAX_EDITABLE_CHARS) return false
+        var lines = 1
+        var lineStart = 0
+        var index = 0
+        while (index < text.length) {
+            if (text[index] == '\n') {
+                if (index - lineStart > MAX_EDITABLE_LINE_CHARS) return false
+                lines++
+                if (lines > MAX_EDITABLE_LINES) return false
+                lineStart = index + 1
+            }
+            index++
+        }
+        return text.length - lineStart <= MAX_EDITABLE_LINE_CHARS
+    }
+
+    private fun readPrefix(file: File, limit: Int): ByteArray {
+        val size = file.length().coerceAtMost(limit.toLong()).toInt()
+        if (size <= 0) return ByteArray(0)
+        val bytes = ByteArray(size)
+        file.inputStream().use { input ->
+            var offset = 0
+            while (offset < size) {
+                val read = input.read(bytes, offset, size - offset)
+                if (read <= 0) break
+                offset += read
+            }
+            return if (offset == size) bytes else bytes.copyOf(offset)
+        }
+    }
+
+    private fun decodePrefix(bytes: ByteArray): Decoded {
+        if (bytes.size >= 3 && bytes[0] == 0xEF.toByte() &&
+            bytes[1] == 0xBB.toByte() && bytes[2] == 0xBF.toByte()
+        ) {
+            return Decoded(decodeUtf8(bytes, 3), "UTF-8", true)
+        }
+        if (bytes.size >= 2 && bytes[0] == 0xFF.toByte() && bytes[1] == 0xFE.toByte()) {
+            return Decoded(String(bytes, 2, bytes.size - 2, Charsets.UTF_16LE), "UTF-16LE", false)
+        }
+        if (bytes.size >= 2 && bytes[0] == 0xFE.toByte() && bytes[1] == 0xFF.toByte()) {
+            return Decoded(String(bytes, 2, bytes.size - 2, Charsets.UTF_16BE), "UTF-16BE", false)
+        }
+        return Decoded(decodeUtf8(bytes, 0), "UTF-8", false)
+    }
+
+    /**
+     * A preview can end in the middle of a multi-byte UTF-8 sequence. Trim up to three
+     * trailing bytes before falling back to replacement characters.
+     */
+    private fun decodeUtf8(bytes: ByteArray, offset: Int): String {
+        val length = bytes.size - offset
+        for (trim in 0..3) {
+            val candidate = length - trim
+            if (candidate < 0) break
+            try {
+                val decoder = Charsets.UTF_8.newDecoder()
+                    .onMalformedInput(CodingErrorAction.REPORT)
+                    .onUnmappableCharacter(CodingErrorAction.REPORT)
+                return decoder.decode(ByteBuffer.wrap(bytes, offset, candidate)).toString()
+            } catch (_: CharacterCodingException) {
+                // Try a shorter prefix before accepting replacement characters.
+            }
+        }
+        val decoder = Charsets.UTF_8.newDecoder()
+            .onMalformedInput(CodingErrorAction.REPLACE)
+            .onUnmappableCharacter(CodingErrorAction.REPLACE)
+        return decoder.decode(ByteBuffer.wrap(bytes, offset, length)).toString()
     }
 
     fun write(
@@ -132,7 +270,13 @@ class EditorDraftStore(private val root: File) {
         val file = draftFile(path)
         file.parentFile?.mkdirs()
         val temp = File(file.parentFile, "${file.name}.tmp")
-        temp.writeText("$path\n${System.currentTimeMillis()}\n$text")
+        temp.bufferedWriter().use { writer ->
+            writer.write(path)
+            writer.write("\n")
+            writer.write(System.currentTimeMillis().toString())
+            writer.write("\n")
+            writer.write(text)
+        }
         if (!temp.renameTo(file)) {
             file.writeText(temp.readText())
             temp.delete()

@@ -16,17 +16,25 @@ class EditorTab(
     val bom: Boolean,
     lineEnding: String,
     lastModified: Long,
-    val readOnly: Boolean
+    val readOnly: Boolean,
+    previewMode: Boolean = false,
+    previewTruncated: Boolean = false,
+    previewBytes: Long = 0L,
+    totalBytes: Long = 0L
 ) {
     var text by mutableStateOf(initialText)
     var selection by mutableStateOf(TextRange.Zero)
     var dirty by mutableStateOf(false)
     var charset by mutableStateOf(charset)
     var lineEnding by mutableStateOf(lineEnding)
-    var wordWrap by mutableStateOf(true)
+    var wordWrap by mutableStateOf(false)
     var fontSize by mutableStateOf(14f)
     var externalChange by mutableStateOf(false)
     var lastKnownModified by mutableStateOf(lastModified)
+    var preview by mutableStateOf(previewMode)
+    var previewTruncated by mutableStateOf(previewTruncated)
+    var previewBytes by mutableStateOf(previewBytes)
+    var totalBytes by mutableStateOf(totalBytes)
 
     val name: String get() = file.name
     val undoStack = ArrayDeque<Pair<String, TextRange>>()
@@ -34,13 +42,14 @@ class EditorTab(
 
     fun recordUndo() {
         undoStack.addLast(text to selection)
-        if (undoStack.size > MAX_UNDO) undoStack.removeFirst()
+        trim(undoStack)
         redoStack.clear()
     }
 
     fun undo(): Boolean {
         val previous = undoStack.removeLastOrNull() ?: return false
         redoStack.addLast(text to selection)
+        trim(redoStack)
         text = previous.first
         selection = previous.second
         dirty = true
@@ -50,14 +59,28 @@ class EditorTab(
     fun redo(): Boolean {
         val next = redoStack.removeLastOrNull() ?: return false
         undoStack.addLast(text to selection)
+        trim(undoStack)
         text = next.first
         selection = next.second
         dirty = true
         return true
     }
 
+    /**
+     * A full-text snapshot per keystroke is only affordable for small documents. Bound the
+     * history by characters as well as entries so a 2 MiB file cannot retain hundreds of
+     * copies of itself.
+     */
+    private fun trim(stack: ArrayDeque<Pair<String, TextRange>>) {
+        var chars = stack.sumOf { it.first.length }
+        while (stack.size > MAX_UNDO || (chars > MAX_UNDO_CHARS && stack.size > 1)) {
+            chars -= stack.removeFirst().first.length
+        }
+    }
+
     private companion object {
         const val MAX_UNDO = 200
+        const val MAX_UNDO_CHARS = 8 * 1024 * 1024
     }
 }
 

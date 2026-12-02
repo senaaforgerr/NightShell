@@ -1,7 +1,7 @@
 package dev.nightshell.terminal.files
 
 import java.io.File
-import java.util.concurrent.ConcurrentHashMap
+import java.util.LinkedHashMap
 
 data class ProjectInfo(
     val framework: String,
@@ -15,6 +15,10 @@ data class ProjectInfo(
  */
 object ProjectDetector {
 
+    private const val MAX_CACHE_ENTRIES = 256
+    private const val MAX_PROJECT_CHILDREN = 4_000
+    private const val MAX_MANIFEST_BYTES = 256 * 1024
+
     private data class Rule(val needle: String, val framework: String, val icon: String? = null)
 
     private data class ManifestSpec(
@@ -27,7 +31,11 @@ object ProjectDetector {
 
     private data class CacheEntry(val modified: Long, val info: ProjectInfo?)
 
-    private val cache = ConcurrentHashMap<String, CacheEntry>()
+    private val cache = object : LinkedHashMap<String, CacheEntry>(64, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, CacheEntry>?): Boolean =
+            size > MAX_CACHE_ENTRIES
+    }
+    private val cacheLock = Any()
 
     private val jsRules = listOf(
         Rule("react-native", "React Native", "react"),
@@ -283,21 +291,31 @@ object ProjectDetector {
 
     fun detect(directory: File): ProjectInfo? {
         if (!directory.isDirectory) return null
-        val cached = cache[directory.absolutePath]
-        if (cached != null && cached.modified == directory.lastModified()) return cached.info
+        val path = directory.absolutePath
+        val modified = directory.lastModified()
+        synchronized(cacheLock) {
+            val cached = cache[path]
+            if (cached != null && cached.modified == modified) return cached.info
+        }
         val info = detectUncached(directory)
-        cache[directory.absolutePath] = CacheEntry(directory.lastModified(), info)
+        synchronized(cacheLock) { cache[path] = CacheEntry(modified, info) }
         return info
     }
 
     private fun detectUncached(directory: File): ProjectInfo? {
+        val names = directory.list() ?: return null
+        if (names.size > MAX_PROJECT_CHILDREN) return null
+        val nameSet = names.toHashSet()
         for (spec in specs) {
-            val manifest = directory.listFiles()?.firstOrNull { file ->
-                if (file.isDirectory) false
-                else if (spec.suffix) file.name.endsWith(spec.name) else file.name == spec.name
+            val manifestName = if (spec.suffix) {
+                names.firstOrNull { it.endsWith(spec.name) }
+            } else {
+                if (spec.name in nameSet) spec.name else null
             } ?: continue
-            val content = readCapped(manifest, 512 * 1024).lowercase()
-            val match = spec.rules.firstOrNull { content.contains(it.needle.lowercase()) }
+            val manifest = File(directory, manifestName)
+            if (!manifest.isFile) continue
+            val content = readCapped(manifest, MAX_MANIFEST_BYTES)
+            val match = spec.rules.firstOrNull { content.contains(it.needle, ignoreCase = true) }
             return if (match != null) {
                 ProjectInfo(match.framework, manifest.name, match.icon ?: spec.icon)
             } else {
@@ -311,7 +329,14 @@ object ProjectDetector {
         val length = file.length().coerceAtMost(limit.toLong()).toInt()
         if (length == 0) return@runCatching ""
         val buffer = ByteArray(length)
-        file.inputStream().use { it.read(buffer) }
-        String(buffer, Charsets.UTF_8)
+        file.inputStream().use { input ->
+            var offset = 0
+            while (offset < buffer.size) {
+                val read = input.read(buffer, offset, buffer.size - offset)
+                if (read <= 0) break
+                offset += read
+            }
+            String(buffer, 0, offset, Charsets.UTF_8)
+        }
     }.getOrDefault("")
 }

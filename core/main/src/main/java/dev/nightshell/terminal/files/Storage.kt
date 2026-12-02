@@ -2,8 +2,12 @@ package dev.nightshell.terminal.files
 
 import android.content.Context
 import android.os.Environment
+import android.system.Os
+import android.system.OsConstants
 import dev.nightshell.libcommons.ubuntuDir
 import dev.nightshell.libcommons.ubuntuHomeDir
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import java.io.File
 import java.io.IOException
 
@@ -114,26 +118,72 @@ data class RootInfo(
 
 class FileAccessException(message: String) : IOException(message)
 
+data class DirectoryListing(
+    val items: List<FileItem>,
+    val totalCount: Int,
+    val truncated: Boolean
+)
+
 class FileRepository(private val context: Context) {
 
-    fun list(path: VPath, showHidden: Boolean, sort: FileSort): List<FileItem> {
+    /**
+     * Reads one lstat per entry instead of asking [File] for type, size, date and access
+     * separately. A directory with tens of thousands of children otherwise performs
+     * hundreds of thousands of syscalls before the first row can be shown.
+     */
+    suspend fun scan(
+        path: VPath,
+        showHidden: Boolean,
+        sort: FileSort,
+        limit: Int = MAX_LIST_ENTRIES,
+        keep: ((name: String, isDirectory: Boolean) -> Boolean)? = null
+    ): DirectoryListing {
+        require(limit > 0) { "limit must be positive" }
         val dir = path.file(context)
         if (!dir.exists()) throw FileAccessException("Folder does not exist: ${path.displayPath}")
         if (!dir.isDirectory) throw FileAccessException("Not a folder: ${path.displayPath}")
-        val children = dir.listFiles() ?: throw FileAccessException(
+        val names = dir.list() ?: throw FileAccessException(
             if (path.root == StorageRoot.SHARED) {
                 "Android denied access to ${path.displayPath}. Grant all file access first."
             } else {
                 "Cannot read ${path.displayPath}"
             }
         )
-        return children.asSequence()
-            .filter { showHidden || !it.name.startsWith(".") }
-            .filter { it.name != FileOperationEngine.PART_SUFFIX }
-            .map { item(path.child(it.name), it) }
-            .sortedWith(comparator(sort))
-            .toList()
+        val entries = ArrayList<RawEntry>(names.size.coerceAtMost(4_096))
+        val coroutineContext = currentCoroutineContext()
+        var processed = 0
+        for (name in names) {
+            if (processed++ % 256 == 0) coroutineContext.ensureActive()
+            if (!showHidden && name.startsWith(".")) continue
+            if (name == FileOperationEngine.PART_SUFFIX) continue
+            val entry = readEntry(File(dir, name), name)
+            if (keep != null && !keep(entry.name, entry.isDirectory)) continue
+            entries.add(entry)
+        }
+        entries.sortWith(rawComparator(sort))
+        val total = entries.size
+        val visible = if (total > limit) entries.subList(0, limit) else entries
+        val items = ArrayList<FileItem>(visible.size)
+        for (entry in visible) {
+            items.add(
+                FileItem(
+                    path = path.child(entry.name),
+                    file = File(dir, entry.name),
+                    name = entry.name,
+                    isDirectory = entry.isDirectory,
+                    isSymlink = entry.isSymlink,
+                    size = entry.size,
+                    lastModified = entry.lastModified,
+                    readable = entry.readable,
+                    writable = entry.writable
+                )
+            )
+        }
+        return DirectoryListing(items, total, total > limit)
     }
+
+    suspend fun list(path: VPath, showHidden: Boolean, sort: FileSort): List<FileItem> =
+        scan(path, showHidden, sort).items
 
     fun stat(path: VPath): FileItem? {
         val file = path.file(context)
@@ -141,24 +191,27 @@ class FileRepository(private val context: Context) {
         return item(path, file)
     }
 
-    fun search(path: VPath, query: String, showHidden: Boolean, limit: Int = 300): List<FileItem> {
+    suspend fun search(path: VPath, query: String, showHidden: Boolean, limit: Int = 300): List<FileItem> {
         val needle = query.trim()
         if (needle.isEmpty()) return emptyList()
         val start = path.file(context)
         val result = ArrayList<FileItem>()
         val queue = ArrayDeque<Pair<File, Int>>()
+        val coroutineContext = currentCoroutineContext()
         queue.add(start to 0)
         while (queue.isNotEmpty() && result.size < limit) {
+            coroutineContext.ensureActive()
             val (dir, depth) = queue.removeFirst()
             if (depth > 6) continue
             val children = dir.listFiles() ?: continue
             for (child in children) {
+                coroutineContext.ensureActive()
                 if (!showHidden && child.name.startsWith(".")) continue
                 if (child.name == FileOperationEngine.PART_SUFFIX) continue
                 if (child.name == TrashStore.SHARED_TRASH_NAME) continue
-                val relative = child.absolutePath.removePrefix(start.absolutePath).trimStart('/')
-                val vpath = VPath.of(path.root, path.relativePath + "/" + relative)
                 if (child.name.contains(needle, ignoreCase = true)) {
+                    val relative = child.absolutePath.removePrefix(start.absolutePath).trimStart('/')
+                    val vpath = VPath.of(path.root, path.relativePath + "/" + relative)
                     result.add(item(vpath, child))
                     if (result.size >= limit) break
                 }
@@ -182,19 +235,53 @@ class FileRepository(private val context: Context) {
 
     fun trash(context: Context): TrashStore = TrashStore(context)
 
-    private fun item(path: VPath, file: File): FileItem = FileItem(
-        path = path,
-        file = file,
-        name = file.name,
-        isDirectory = file.isDirectory,
-        isSymlink = isSymlink(file),
-        size = if (file.isDirectory) 0L else file.length(),
-        lastModified = file.lastModified(),
-        readable = file.canRead(),
-        writable = file.canWrite()
+    private data class RawEntry(
+        val name: String,
+        val isDirectory: Boolean,
+        val isSymlink: Boolean,
+        val size: Long,
+        val lastModified: Long,
+        val readable: Boolean,
+        val writable: Boolean,
+        val extension: String
     )
 
-    private fun comparator(sort: FileSort): Comparator<FileItem> = Comparator { a, b ->
+    private fun readEntry(file: File, name: String): RawEntry {
+        val linkStat = runCatching { Os.lstat(file.absolutePath) }.getOrNull()
+        if (linkStat == null) {
+            val isDirectory = file.isDirectory
+            return RawEntry(
+                name = name,
+                isDirectory = isDirectory,
+                isSymlink = false,
+                size = if (isDirectory) 0L else file.length(),
+                lastModified = file.lastModified(),
+                readable = file.canRead(),
+                writable = file.canWrite(),
+                extension = FileTypes.extensionOf(name)
+            )
+        }
+        val symlink = OsConstants.S_ISLNK(linkStat.st_mode)
+        val effective = if (symlink) {
+            runCatching { Os.stat(file.absolutePath) }.getOrNull() ?: linkStat
+        } else {
+            linkStat
+        }
+        val mode = effective.st_mode
+        val isDirectory = OsConstants.S_ISDIR(mode)
+        return RawEntry(
+            name = name,
+            isDirectory = isDirectory,
+            isSymlink = symlink,
+            size = if (isDirectory) 0L else effective.st_size,
+            lastModified = effective.st_mtime * 1000L,
+            readable = (mode and READ_MASK) != 0,
+            writable = (mode and WRITE_MASK) != 0,
+            extension = FileTypes.extensionOf(name)
+        )
+    }
+
+    private fun rawComparator(sort: FileSort): Comparator<RawEntry> = Comparator { a, b ->
         if (a.isDirectory != b.isDirectory) return@Comparator if (a.isDirectory) -1 else 1
         val primary = when (sort) {
             FileSort.NAME_ASC -> a.name.compareTo(b.name, ignoreCase = true)
@@ -209,10 +296,28 @@ class FileRepository(private val context: Context) {
         if (primary != 0) primary else a.name.compareTo(b.name)
     }
 
+    private fun item(path: VPath, file: File): FileItem = FileItem(
+        path = path,
+        file = file,
+        name = file.name,
+        isDirectory = file.isDirectory,
+        isSymlink = isSymlink(file),
+        size = if (file.isDirectory) 0L else file.length(),
+        lastModified = file.lastModified(),
+        readable = file.canRead(),
+        writable = file.canWrite()
+    )
+
     private fun isSymlink(file: File): Boolean = runCatching {
-        val mode = android.system.Os.lstat(file.absolutePath).st_mode
-        android.system.OsConstants.S_ISLNK(mode)
+        val mode = Os.lstat(file.absolutePath).st_mode
+        OsConstants.S_ISLNK(mode)
     }.getOrDefault(false)
+
+    companion object {
+        const val MAX_LIST_ENTRIES = 20_000
+        private const val READ_MASK = 0b100100100
+        private const val WRITE_MASK = 0b010010010
+    }
 }
 
 object StorageAccess {
