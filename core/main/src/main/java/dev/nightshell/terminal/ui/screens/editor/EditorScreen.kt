@@ -2,24 +2,30 @@ package dev.nightshell.terminal.ui.screens.editor
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -58,13 +64,16 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
@@ -77,6 +86,7 @@ import androidx.compose.ui.text.input.TransformedText
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.navigation.NavController
@@ -99,6 +109,30 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
+import kotlin.math.roundToInt
+
+private const val MAX_LINE_NUMBERS = 5_000
+private const val MAX_CONTENT_LINE_CHARS = 200_000
+private const val MONOSPACE_CHAR_WIDTH = 0.62f
+private const val SYNC_METRICS_CHARS = 100_000
+
+private data class TextMetrics(val lineCount: Int, val longestLine: Int)
+
+private fun measureText(text: String): TextMetrics {
+    var lineCount = 1
+    var longestLine = 0
+    var lineStart = 0
+    var index = 0
+    while (index < text.length) {
+        if (text[index] == '\n') {
+            lineCount++
+            if (index - lineStart > longestLine) longestLine = index - lineStart
+            lineStart = index + 1
+        }
+        index++
+    }
+    return TextMetrics(lineCount, maxOf(longestLine, text.length - lineStart))
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -646,9 +680,18 @@ private fun EditorContent(
         color = MaterialTheme.colorScheme.onSurface
     )
     val lineNumberStyle = textStyle.copy(color = MaterialTheme.colorScheme.outline)
-    val lineCount = remember(tab.text) { tab.text.count { it == '\n' } + 1 }
+    val syncMetrics = remember(tab.text) {
+        if (tab.text.length <= SYNC_METRICS_CHARS) measureText(tab.text) else null
+    }
+    val asyncMetrics by produceState<TextMetrics?>(initialValue = null, tab.text) {
+        if (tab.text.length > SYNC_METRICS_CHARS) {
+            value = withContext(Dispatchers.Default) { measureText(tab.text) }
+        }
+    }
+    val metrics = syncMetrics ?: asyncMetrics ?: TextMetrics(1, 0)
+    val lineCount = metrics.lineCount
     val lineNumbers = remember(lineCount) {
-        if (lineCount <= 5000) (1..lineCount).joinToString("\n") else ""
+        if (lineCount <= MAX_LINE_NUMBERS) (1..lineCount).joinToString("\n") else ""
     }
     val language = remember(tab.name) { Languages.forFile(tab.name) }
     val colors = SyntaxColors(
@@ -663,13 +706,22 @@ private fun EditorContent(
         match = MaterialTheme.colorScheme.primary
     )
     val cursor = if (tab.text.length <= 60_000) tab.selection.start else -1
-    val transformation = remember(tab.text, cursor, language.id, colors) {
-        VisualTransformation { annotated ->
-            TransformedText(
-                SyntaxHighlighter.highlight(annotated.text, language, colors, cursor),
-                OffsetMapping.Identity
-            )
+    val highlightEnabled = tab.text.length <= SyntaxHighlighter.MAX_HIGHLIGHT_CHARS
+    val transformation = remember(tab.text, cursor, language.id, colors, highlightEnabled) {
+        if (!highlightEnabled) {
+            VisualTransformation.None
+        } else {
+            VisualTransformation { annotated ->
+                TransformedText(
+                    SyntaxHighlighter.highlight(annotated.text, language, colors, cursor),
+                    OffsetMapping.Identity
+                )
+            }
         }
+    }
+    val charWidthPx = with(density) { tab.fontSize.sp.toPx() * MONOSPACE_CHAR_WIDTH }
+    val contentWidth = with(density) {
+        (metrics.longestLine.coerceAtMost(MAX_CONTENT_LINE_CHARS) * charWidthPx + 32.dp.toPx()).toDp()
     }
 
     var findQuery by remember(tab) { mutableStateOf("") }
@@ -679,8 +731,8 @@ private fun EditorContent(
     val prefix = remember(tab.text, tab.selection.start) {
         currentWord(tab.text, tab.selection.start)
     }
-    val suggestions = remember(tab, prefix, language.id) {
-        if (prefix.length < 2) {
+    val suggestions = remember(tab, prefix, language.id, highlightEnabled) {
+        if (!highlightEnabled || prefix.length < 2) {
             emptyList()
         } else {
             (tab.suggestionPool(language.keywords + language.types))
@@ -729,6 +781,29 @@ private fun EditorContent(
         tab.selection = TextRange(offset)
         vertical.animateScrollTo(((line - 1) * lineHeightPx).toInt())
         onConsumedScrollLine()
+    }
+
+    LaunchedEffect(
+        tab.selection.start,
+        tab.text,
+        tab.wordWrap,
+        charWidthPx,
+        horizontal.viewportSize,
+        horizontal.maxValue
+    ) {
+        if (tab.wordWrap) return@LaunchedEffect
+        val cursor = tab.selection.start.coerceIn(0, tab.text.length)
+        val lineStart = if (cursor == 0) 0 else tab.text.lastIndexOf('\n', cursor - 1) + 1
+        val x = ((cursor - lineStart) * charWidthPx).toInt()
+        val viewport = horizontal.viewportSize
+        if (viewport <= 0) return@LaunchedEffect
+        val margin = (charWidthPx * 2).toInt()
+        val target = when {
+            x < horizontal.value -> x
+            x > horizontal.value + viewport - margin -> x - viewport + margin
+            else -> -1
+        }
+        if (target >= 0) horizontal.animateScrollTo(target)
     }
 
     val change: (TextFieldValue) -> Unit = { newValue ->
@@ -865,11 +940,21 @@ private fun EditorContent(
                         cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
                         visualTransformation = transformation,
                         modifier = Modifier
-                            .then(if (tab.wordWrap) Modifier.fillMaxWidth() else Modifier)
+                            .then(
+                                if (tab.wordWrap) Modifier.fillMaxWidth()
+                                else Modifier.widthIn(min = contentWidth)
+                            )
                             .padding(8.dp)
                     )
                 }
             }
+        }
+
+        if (!tab.wordWrap) {
+            EditorHorizontalScrollbar(
+                state = horizontal,
+                modifier = Modifier.padding(top = 2.dp)
+            )
         }
 
         if (suggestions.isNotEmpty()) {
@@ -958,6 +1043,20 @@ private fun EditorStatusBar(tab: EditorTab, lineCount: Int) {
             line to column
         }
     }
+    val readOnly = stringResource(strings.read_only)
+    val details = buildString {
+        append(tab.charset)
+        append(" · ")
+        append(if (tab.lineEnding == TextFileIO.CRLF) "CRLF" else "LF")
+        append(" · ")
+        append(lineCount)
+        append(" lines")
+        if (tab.text.length > SyntaxHighlighter.MAX_HIGHLIGHT_CHARS) append(" · plain text")
+        if (tab.readOnly) {
+            append(" · ")
+            append(readOnly)
+        }
+    }
     Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh) {
         Row(
             modifier = Modifier
@@ -975,14 +1074,52 @@ private fun EditorStatusBar(tab: EditorTab, lineCount: Int) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             Text(
-                text = "${tab.charset} · " +
-                    (if (tab.lineEnding == TextFileIO.CRLF) "CRLF" else "LF") +
-                    " · $lineCount lines" +
-                    if (tab.readOnly) " · ${stringResource(strings.read_only)}" else "",
+                text = details,
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
+    }
+}
+
+@Composable
+private fun EditorHorizontalScrollbar(
+    state: androidx.compose.foundation.ScrollState,
+    modifier: Modifier = Modifier
+) {
+    val viewport = state.viewportSize
+    val max = state.maxValue
+    if (viewport <= 0 || max <= 0) return
+    val density = LocalDensity.current
+    val thumbColor = MaterialTheme.colorScheme.outlineVariant
+    BoxWithConstraints(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(12.dp)
+            .padding(horizontal = 8.dp)
+    ) {
+        val trackWidth = constraints.maxWidth.toFloat()
+        if (trackWidth <= 0f) return@BoxWithConstraints
+        val content = max + viewport
+        val thumbFraction = (viewport.toFloat() / content).coerceIn(0.05f, 1f)
+        val minThumb = with(density) { 24.dp.toPx() }.coerceAtMost(trackWidth)
+        val thumbWidthPx = (trackWidth * thumbFraction).coerceIn(minThumb, trackWidth)
+        val travel = (trackWidth - thumbWidthPx).coerceAtLeast(1f)
+        val offsetPx = travel * state.value / max
+        Box(
+            modifier = Modifier
+                .offset { IntOffset(offsetPx.roundToInt(), 0) }
+                .width(with(density) { thumbWidthPx.toDp() })
+                .fillMaxHeight()
+                .clip(CircleShape)
+                .background(thumbColor)
+                .pointerInput(max, travel) {
+                    detectHorizontalDragGestures { change, dragAmount ->
+                        change.consume()
+                        state.dispatchRawDelta(dragAmount / travel * max)
+                    }
+                }
+        )
     }
 }
 

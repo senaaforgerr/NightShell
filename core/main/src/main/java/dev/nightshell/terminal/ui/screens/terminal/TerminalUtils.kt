@@ -3,6 +3,7 @@ package dev.nightshell.terminal.ui.screens.terminal
 import android.content.Context
 import android.graphics.Color
 import android.graphics.Typeface
+import android.os.Build
 import androidx.compose.runtime.mutableStateOf
 import com.termux.view.TerminalView
 import dev.nightshell.libcommons.child
@@ -24,15 +25,35 @@ object TerminalUtils {
     }
 
     fun init(context: Context) {
-        typeface = runCatching {
+        typeface = loadTypeface(context)
+        hasCustomBackground.value = context.filesDir.child("background").exists()
+    }
+
+    /**
+     * The bundled Nerd Font is the base. A custom font replaces it, and on Android 10+
+     * the bundled font stays in the fallback chain so Powerline and icon glyphs that the
+     * custom font does not ship still render.
+     */
+    fun loadTypeface(context: Context): Typeface {
+        val bundled = runCatching {
             Typeface.createFromAsset(context.assets, BUNDLED_FONT)
-        }.getOrDefault(Typeface.MONOSPACE)
+        }.getOrNull()
 
         val fontFile = context.filesDir.child("font.ttf")
-        if (fontFile.exists() && fontFile.canRead()) {
-            typeface = runCatching { Typeface.createFromFile(fontFile) }.getOrDefault(typeface)
+        val custom = if (fontFile.exists() && fontFile.canRead()) {
+            runCatching { Typeface.createFromFile(fontFile) }.getOrNull()
+        } else {
+            null
         }
-        hasCustomBackground.value = context.filesDir.child("background").exists()
+
+        if (custom == null) return bundled ?: Typeface.MONOSPACE
+        if (bundled == null) return custom
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            runCatching { TerminalFontApi29.customWithFallback(context, fontFile) }
+                .getOrNull()
+                ?.let { return it }
+        }
+        return custom
     }
 
     const val BUNDLED_FONT = "fonts/JetBrainsMonoNerdFontMono-Regular.ttf"

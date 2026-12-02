@@ -1,7 +1,7 @@
 package dev.nightshell.terminal.files
 
 import java.io.File
-import java.util.concurrent.ConcurrentHashMap
+import java.util.LinkedHashMap
 
 data class ProjectInfo(
     val framework: String,
@@ -15,6 +15,8 @@ data class ProjectInfo(
  */
 object ProjectDetector {
 
+    private const val MAX_CACHE_ENTRIES = 256
+
     private data class Rule(val needle: String, val framework: String, val icon: String? = null)
 
     private data class ManifestSpec(
@@ -27,7 +29,11 @@ object ProjectDetector {
 
     private data class CacheEntry(val modified: Long, val info: ProjectInfo?)
 
-    private val cache = ConcurrentHashMap<String, CacheEntry>()
+    private val cache = object : LinkedHashMap<String, CacheEntry>(64, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, CacheEntry>?): Boolean =
+            size > MAX_CACHE_ENTRIES
+    }
+    private val cacheLock = Any()
 
     private val jsRules = listOf(
         Rule("react-native", "React Native", "react"),
@@ -283,16 +289,21 @@ object ProjectDetector {
 
     fun detect(directory: File): ProjectInfo? {
         if (!directory.isDirectory) return null
-        val cached = cache[directory.absolutePath]
-        if (cached != null && cached.modified == directory.lastModified()) return cached.info
+        val path = directory.absolutePath
+        val modified = directory.lastModified()
+        synchronized(cacheLock) {
+            val cached = cache[path]
+            if (cached != null && cached.modified == modified) return cached.info
+        }
         val info = detectUncached(directory)
-        cache[directory.absolutePath] = CacheEntry(directory.lastModified(), info)
+        synchronized(cacheLock) { cache[path] = CacheEntry(modified, info) }
         return info
     }
 
     private fun detectUncached(directory: File): ProjectInfo? {
+        val children = directory.listFiles() ?: return null
         for (spec in specs) {
-            val manifest = directory.listFiles()?.firstOrNull { file ->
+            val manifest = children.firstOrNull { file ->
                 if (file.isDirectory) false
                 else if (spec.suffix) file.name.endsWith(spec.name) else file.name == spec.name
             } ?: continue

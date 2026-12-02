@@ -18,6 +18,7 @@ import dev.nightshell.terminal.files.StorageAccess
 import dev.nightshell.terminal.files.StorageRoot
 import dev.nightshell.terminal.files.TrashStore
 import dev.nightshell.terminal.files.VPath
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -71,6 +72,8 @@ class FileManagerViewModel(application: Application) : AndroidViewModel(applicat
 
     private var conflictAnswer: CompletableDeferred<ConflictPolicy>? = null
     private var searchJob: Job? = null
+    private var loadJob: Job? = null
+    private var loadGeneration = 0
 
     val visibleItems: List<FileItem> get() = searchResults ?: items
     val selectedItems: List<FileItem>
@@ -91,23 +94,30 @@ class FileManagerViewModel(application: Application) : AndroidViewModel(applicat
     }
 
     fun load() {
-        viewModelScope.launch {
+        loadJob?.cancel()
+        val generation = ++loadGeneration
+        val targetPath = path
+        val targetHidden = showHidden
+        val targetSort = sort
+        loadJob = viewModelScope.launch {
             loading = true
             error = null
-            val result = runCatching {
-                withContext(Dispatchers.IO) {
-                    repository.list(path, showHidden, sort) to repository.roots()
+            try {
+                val (list, rootInfos) = withContext(Dispatchers.IO) {
+                    repository.list(targetPath, targetHidden, targetSort) to repository.roots()
                 }
-            }
-            result.onSuccess { (list, rootInfos) ->
+                if (generation != loadGeneration) return@launch
                 items = list
                 roots = rootInfos
                 hasSharedAccess = StorageAccess.hasSharedAccess(getApplication())
-            }.onFailure {
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                if (generation != loadGeneration) return@launch
                 items = emptyList()
-                error = it.message ?: "Cannot open ${path.displayPath}"
+                error = failure.message ?: "Cannot open ${targetPath.displayPath}"
             }
-            loading = false
+            if (generation == loadGeneration) loading = false
         }
     }
 
@@ -153,7 +163,13 @@ class FileManagerViewModel(application: Application) : AndroidViewModel(applicat
         searchJob = viewModelScope.launch {
             delay(220)
             val results = withContext(Dispatchers.IO) {
-                runCatching { repository.search(path, value, showHidden) }.getOrDefault(emptyList())
+                try {
+                    repository.search(path, value, showHidden)
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    emptyList()
+                }
             }
             if (query == value) {
                 searchResults = results

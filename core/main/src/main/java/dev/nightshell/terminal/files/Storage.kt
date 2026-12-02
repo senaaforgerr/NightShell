@@ -4,6 +4,8 @@ import android.content.Context
 import android.os.Environment
 import dev.nightshell.libcommons.ubuntuDir
 import dev.nightshell.libcommons.ubuntuHomeDir
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import java.io.File
 import java.io.IOException
 
@@ -141,18 +143,21 @@ class FileRepository(private val context: Context) {
         return item(path, file)
     }
 
-    fun search(path: VPath, query: String, showHidden: Boolean, limit: Int = 300): List<FileItem> {
+    suspend fun search(path: VPath, query: String, showHidden: Boolean, limit: Int = 300): List<FileItem> {
         val needle = query.trim()
         if (needle.isEmpty()) return emptyList()
         val start = path.file(context)
         val result = ArrayList<FileItem>()
         val queue = ArrayDeque<Pair<File, Int>>()
+        val coroutineContext = currentCoroutineContext()
         queue.add(start to 0)
         while (queue.isNotEmpty() && result.size < limit) {
+            coroutineContext.ensureActive()
             val (dir, depth) = queue.removeFirst()
             if (depth > 6) continue
             val children = dir.listFiles() ?: continue
             for (child in children) {
+                coroutineContext.ensureActive()
                 if (!showHidden && child.name.startsWith(".")) continue
                 if (child.name == FileOperationEngine.PART_SUFFIX) continue
                 if (child.name == TrashStore.SHARED_TRASH_NAME) continue
