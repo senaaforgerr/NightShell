@@ -1,99 +1,155 @@
 # NightShell
 
-[![Android CI](https://github.com/reylakey556-ui/NightShell/actions/workflows/android.yml/badge.svg)](https://github.com/reylakey556-ui/NightShell/actions/workflows/android.yml)
-[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
-[![Android 8.0+](https://img.shields.io/badge/Android-8.0%2B-3ddc84.svg)](#requirements)
+<p align="center">
+  <img src="assets/terminal.jpg" width="300" alt="NightShell terminal running a session on Ubuntu 24.04 LTS">
+  <br>
+  <sub>NightShell on Ubuntu 24.04 LTS</sub>
+</p>
 
-NightShell is a Material 3 terminal emulator for Android with a real Ubuntu 24.04 LTS
-userland. It runs the distribution through PRoot, so no root is required, and keeps
-sessions alive in a foreground service.
+<p align="center">
+  <strong>A Material 3 terminal for Android with a real Ubuntu 24.04 userland. No root required.</strong>
+</p>
 
-It is a fork of [ReTerminal](https://github.com/RohitKushvaha01/ReTerminal) and keeps the
-MIT license.
+<p align="center">
+  <a href="https://github.com/senaaforgerr/NightShell/actions/workflows/android.yml"><img src="https://img.shields.io/github/actions/workflow/status/senaaforgerr/NightShell/android.yml?branch=main&style=flat-square&label=CI" alt="Android CI"></a>
+  <a href="https://github.com/senaaforgerr/NightShell/releases"><img src="https://img.shields.io/github/v/release/senaaforgerr/NightShell?style=flat-square&sort=semver" alt="Latest release"></a>
+  <img src="https://img.shields.io/badge/Ubuntu-24.04-E95420?style=flat-square" alt="Ubuntu 24.04">
+  <a href="#requirements"><img src="https://img.shields.io/badge/Android-8.0%2B-3ddc84?style=flat-square" alt="Android 8.0+"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/github/license/senaaforgerr/NightShell?style=flat-square" alt="MIT License"></a>
+</p>
+
+NightShell runs an Ubuntu 24.04 LTS userland on Android through PRoot, then puts a
+terminal in front of it. Multiple sessions stay alive in a foreground service, Nerd Font
+glyphs render out of the box, and the terminal engine is the one Termux uses.
+
+Around the terminal are the tools you need to work on the same files: a file manager, a
+text editor with syntax highlighting, an image viewer with EXIF data, and a hex viewer
+with byte editing. They read the same rootfs and shared storage that the shell sees, so a
+file saved in the editor is already there when you switch back to the prompt.
+
+NightShell is a fork of [ReTerminal](https://github.com/RohitKushvaha01/ReTerminal) and
+stays under the MIT license.
+
+## Screenshots
+
+<table>
+  <tr>
+    <td align="center"><img src="assets/filemanager.jpg" width="280" alt="File manager showing Python files with Material icons"><br><sub>File manager: icons, breadcrumbs, actions</sub></td>
+    <td align="center"><img src="assets/editor.jpg" width="280" alt="Text editor showing a highlighted Lua file with tabs"><br><sub>Editor: tabs, highlighting, line and column</sub></td>
+  </tr>
+</table>
 
 ## Features
 
-- **Multiple sessions** — add, rename, reorder, close and restart tabs. A session that
-  exits can be restarted from the bar above the terminal.
-- **Ubuntu 24.04 LTS** — arm64, armhf and amd64 rootfs, downloaded on first launch and
-  checked against the published `SHA256SUMS`. Rooted devices can switch to chroot.
-- **File manager** — browse the Ubuntu home, the rootfs and shared storage; copy, cut,
-  paste, rename, delete to trash, undo, search, sort, share and open files with another app.
-- **Editor and viewers** — a text editor with syntax highlighting, tabs, find and replace,
-  drafts and atomic saves; an image viewer with zoom, EXIF and next/previous; and a hex
-  viewer with search, byte editing and ELF/DEX/APK summaries.
-- **Nerd Font** — JetBrainsMono Nerd Font Mono is bundled and used by the terminal, so
-  Powerline and icon glyphs render without extra setup.
-- **Termux terminal engine** — the terminal emulator and view used by Termux, with true
-  color and 256-color palettes.
-- **Material 3 theming** — dynamic color on Android 12+, AMOLED black, custom background
-  and font, adjustable text size.
-- **Virtual keys and shortcuts** — configurable extra keys and keyboard shortcuts for
-  paste, new session and more.
-- **Foreground service** — sessions keep running while the app is in the background, with
-  a notification.
+**Terminal**
 
-## How it works
+- Multiple sessions with add, rename, reorder, close and restart. A session that exits can
+  be restarted from the bar above the terminal.
+- A foreground service keeps sessions running while the app is in the background.
+- JetBrainsMono Nerd Font Mono is bundled, so Powerline and icon glyphs work without
+  installing a font.
+- True color and 256-color palettes from the Termux `terminal-view` and
+  `terminal-emulator` modules.
+- Configurable extra keys and keyboard shortcuts for paste, new session and more.
 
-```mermaid
-flowchart LR
-    user([User]) --> ui["Compose UI"]
-    ui -->|no rootfs yet| installer["UbuntuInstaller"]
-    installer -->|GET tarball| mirror[("Ubuntu image server")]
-    installer -->|extract, verify, repair| rootfs[("Ubuntu rootfs")]
-    ui -->|bind, create session| service["SessionService"]
-    service -->|spawn shell| proot["proot"]
-    proot -->|enter rootfs, exec bash| rootfs
-```
+**Files and editing**
 
-On first launch the app downloads `ubuntu-base-24.04.4-base-<arch>.tar.gz` from
-`cdimage.ubuntu.com`, checks it against the published `SHA256SUMS` when the server offers
-one, extracts it with the system `tar` and writes a marker file. Later launches skip setup
-and go straight to the terminal.
+- File manager for the Ubuntu home, the rootfs, shared storage and app files, with copy,
+  cut, paste, rename, trash, restore, undo, search, sort, hidden files, sharing and
+  opening files in another app.
+- Text editor with tabs, syntax highlighting, find and replace, crash-safe drafts and
+  atomic saves. Files larger than 2 MiB are refused with a pointer to the hex viewer.
+- Image viewer with pinch zoom, pan, EXIF details and previous/next navigation.
+- Hex viewer with text or hex search, byte editing with undo and redo, byte insertion, and
+  ELF/DEX/APK summaries.
+- Material file icons for source files, archives, media and more.
 
-Every session is a `TerminalSession` created by `SessionService` and rendered by a single
-`TerminalView`; only the active session repaints the screen.
+**Look and feel**
 
-## Requirements
-
-- Android 8.0 (API 26) or newer
-- `arm64-v8a`, `armeabi-v7a` or `x86_64`
-- About 350 MB of free storage for the rootfs
-- A network connection on first launch
+- Material 3 interface with dynamic color on Android 12+, an AMOLED black theme, custom
+  background and adjustable terminal text size.
+- Ubuntu 24.04 LTS on arm64, armhf and amd64 devices. Rooted devices can switch from PRoot
+  to chroot.
 
 ## Install
 
-Debug builds are published as CI artifacts:
+Download the latest APK from [Releases](https://github.com/senaaforgerr/NightShell/releases).
 
-1. Open [Actions](https://github.com/reylakey556-ui/NightShell/actions/workflows/android.yml)
-   and pick the latest green run.
-2. Download the `NightShell-Debug` artifact.
-3. Install `app-debug.apk`.
+| Build | Package | App label | Notes |
+| --- | --- | --- | --- |
+| Release | `dev.nightshell.app` | NightShell | Release variant, no `-debug` suffix |
+| Debug (CI) | `dev.nightshell.app.debug` | NightShell-Debug | Can be installed next to the release |
 
-Debug builds use the test key committed in the repository, so a new build installs over an
-older one.
+Release builds use the signing key configured for CI. When no signing properties are
+present, they fall back to the test key in this repository; see [Build](#build) for a
+production keystore.
+
+Each release includes a `.sha256` file. Verify the download before installing:
+
+```bash
+sha256sum -c NightShell-<version>.apk.sha256
+```
+
+## Requirements
+
+| Need | Detail |
+| --- | --- |
+| Android | 8.0 (API 26) or newer |
+| ABI | `arm64-v8a`, `armeabi-v7a` or `x86_64` |
+| Storage | Free space for the Ubuntu rootfs and the packages you install |
+| Network | Required on first launch to download the rootfs |
+| Root | Not required; chroot is available on rooted devices |
+
+## How it works
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/architecture-dark.svg">
+  <img src="assets/architecture-light.svg" alt="Architecture: Compose UI, SessionService, proot, Ubuntu rootfs, UbuntuInstaller, file manager and editors" width="100%">
+</picture>
+
+On first launch, `UbuntuInstaller` downloads `ubuntu-base-24.04.x-base-<arch>.tar.gz`
+from `cdimage.ubuntu.com`, checks it against the published `SHA256SUMS` when the mirror
+provides one, extracts it with the system `tar`, and writes a marker file. Later launches
+skip setup.
+
+Every session is a `TerminalSession` owned by `SessionService`. The service starts
+`init-host`, which enters the rootfs with proot, binds `/sdcard`, `/dev` and `/proc`, and
+runs `bash` as the `nightshell` user. The first Ubuntu session also runs `apt update`,
+`apt upgrade` and installs `curl`, `git`, `ca-certificates` and `sudo`, so it can take a
+few minutes.
+
+The file manager and editor use the same rootfs directory that proot mounts. Nothing is
+copied between the app and the shell.
 
 ## Build
 
-You need JDK 21 and an Android SDK with platform 37, build-tools 37.0.0, NDK 29.0.13846066
-and CMake 3.22.1.
+You need JDK 21 and an Android SDK with platform 37, build-tools 37.0.0, NDK
+29.0.13846066 and CMake 3.22.1. Build from a git checkout: the module configuration reads
+the commit with `git rev-parse`.
 
 ```bash
-./gradlew assembleDebug
+./gradlew assembleDebug     # app/build/outputs/apk/debug/app-debug.apk
+./gradlew assembleRelease   # app/build/outputs/apk/release/app-release.apk
 ```
 
-The APK is written to `app/build/outputs/apk/debug/app-debug.apk`. Build from a git
-checkout: the module configuration reads the commit with `git rev-parse`.
+Release signing reads `/tmp/signing.properties` on CI and falls back to the test key in
+`app/testkey.keystore` when no signing properties are present. Use your own keystore for a
+store release.
+
+Releases are built by `.github/workflows/release.yml` when a `v*` tag is pushed. The
+workflow attaches the APK and its SHA-256 checksum to the GitHub release.
 
 ## Project layout
 
 | Path | Contents |
 | --- | --- |
 | `app/` | Application manifest and signing configuration |
-| `core/main/` | Compose UI, session service, setup flow and terminal screens |
+| `core/main/` | Compose UI, terminal, setup flow, file manager, editor and viewers |
 | `core/proot/` | PRoot and its loader, built with the NDK |
 | `core/components/` | Compose preference widgets |
 | `core/resources/` | Strings and shared resources |
+| `assets/` | Screenshots and the architecture diagram used by this README |
+| `.github/workflows/` | Android CI and tagged release builds |
 
 ## Troubleshooting
 
@@ -103,15 +159,18 @@ failing phase and the tar output.
 
 **`apt` reports `readlink: not found` or `uname: not found`.** Ubuntu 24.04 ships GNU
 coreutils, which needs the hard links created during rootfs extraction. If a device
-refused those links, reinstall the rootfs from the setup screen (or clear the app data)
-so the archive is extracted again.
+refused those links, reinstall the rootfs from the setup screen (or clear the app data) so
+the archive is extracted again.
+
+**`Android/data` is not browsable.** Android 11 and newer restrict direct access to other
+apps' data directories. This is a platform limit, not a NightShell bug.
 
 ## Contributing
 
 Bug reports and pull requests are welcome. Keep changes focused, match the existing
 structure, and make sure the Android CI workflow is green before opening a pull request.
 
-## License
+## Credits and license
 
 NightShell is released under the [MIT License](LICENSE).
 
@@ -120,3 +179,6 @@ Copyright © 2026 Senaa. Based on
 Kushvaha, also MIT. Terminal rendering uses the `terminal-view` and `terminal-emulator`
 modules from [Termux](https://github.com/termux/termux-app); see that repository for their
 licensing.
+
+The bundled JetBrainsMono Nerd Font is licensed under the SIL Open Font License. File icons
+come from [Material Icon Theme](https://github.com/PKief/vscode-material-icon-theme).
