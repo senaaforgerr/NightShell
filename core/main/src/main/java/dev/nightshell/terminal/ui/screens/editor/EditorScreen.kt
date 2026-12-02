@@ -728,8 +728,8 @@ private fun EditorContent(
     var replaceQuery by remember(tab) { mutableStateOf("") }
     var lastMatch by remember(tab) { mutableStateOf(-1) }
 
-    val prefix = remember(tab.text, tab.selection.start) {
-        currentWord(tab.text, tab.selection.start)
+    val prefix = remember(tab.text, tab.selection.start, highlightEnabled) {
+        if (highlightEnabled) currentWord(tab.text, tab.selection.start) else ""
     }
     val suggestions = remember(tab, prefix, language.id, highlightEnabled) {
         if (!highlightEnabled || prefix.length < 2) {
