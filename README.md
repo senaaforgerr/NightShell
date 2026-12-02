@@ -48,8 +48,7 @@ stays under the MIT license.
 - A foreground service keeps sessions running while the app is in the background.
 - JetBrainsMono Nerd Font Mono is bundled, so Powerline and icon glyphs work without
   installing a font.
-- True color and 256-color palettes from the Termux `terminal-view` and
-  `terminal-emulator` modules.
+- Terminal rendering comes from the Termux `terminal-view` and `terminal-emulator` modules.
 - Configurable extra keys and keyboard shortcuts for paste, new session and more.
 
 **Files and editing**
