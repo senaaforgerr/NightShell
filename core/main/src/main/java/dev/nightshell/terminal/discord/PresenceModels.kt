@@ -24,14 +24,20 @@ enum class PresenceKind {
 }
 
 /**
- * Discord asset keys that must exist in the Discord application, see docs/discord-rich-presence.md.
+ * Discord image identifiers, see docs/discord-rich-presence.md.
  *
- * The portal assigns the key when the image is uploaded and lowercases it. [LARGE] is the key of
- * the artwork currently uploaded for NightShell; replace it if the application uses a different
- * upload. Small images are optional and simply do not render when their key is absent.
+ * [LARGE] is a public HTTPS URL instead of a Developer Portal asset key. The Social SDK accepts
+ * external URLs for `ActivityAssets.largeImage`, and this bypasses the unverified portal asset path
+ * that left the Android client showing an empty tile. The image is 1024x1024, public, and pinned to
+ * the commit that added it, so a later branch rewrite cannot change what the URL serves. Keep it
+ * under the SDK's 300-character image limit.
+ *
+ * Small images stay optional portal keys; a missing key is simply not rendered by Discord.
  */
 object PresenceAssets {
-    const val LARGE = "1796665298301"
+    const val LARGE =
+        "https://raw.githubusercontent.com/senaaforgerr/NightShell/" +
+            "81d31ea857d573a45f9c6c39d1da02e1f13e6236/assets/discord/presence.png"
     const val TOOL_TERMINAL = "tool_terminal"
     const val TOOL_EDITOR = "tool_editor"
     const val TOOL_FILES = "tool_files"

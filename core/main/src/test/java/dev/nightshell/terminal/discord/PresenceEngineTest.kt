@@ -121,6 +121,24 @@ class PresenceEngineTest {
     }
 
     @Test
+    fun `assets follow the active route and retain the session timestamp`() {
+        val engine = engine()
+        engine.startSession(7_000, "Coding in Ubuntu 24.04")
+
+        engine.setRoute(PresenceRoute.TERMINAL)
+        assertEquals(PresenceAssets.LARGE, engine.snapshot()!!.largeImageKey)
+        assertEquals(PresenceAssets.TOOL_TERMINAL, engine.snapshot()!!.smallImageKey)
+
+        engine.setRoute(PresenceRoute.EDITOR)
+        assertEquals(PresenceAssets.TOOL_EDITOR, engine.snapshot()!!.smallImageKey)
+
+        engine.setRoute(PresenceRoute.FILES)
+        val exploring = engine.snapshot()!!
+        assertEquals(PresenceAssets.TOOL_FILES, exploring.smallImageKey)
+        assertEquals(7_000L, exploring.startTimestampSeconds)
+    }
+
+    @Test
     fun `long file names are bounded`() {
         val engine = engine()
         engine.startSession(1_000, "Coding in Ubuntu 24.04")

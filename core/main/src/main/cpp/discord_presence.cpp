@@ -17,6 +17,7 @@
 #include "discordpp.h"
 
 #define LOG_TAG "NightShellDiscord"
+#define LOGI(...) __android_log_print(ANDROID_LOG_INFO, LOG_TAG, __VA_ARGS__)
 #define LOGW(...) __android_log_print(ANDROID_LOG_WARN, LOG_TAG, __VA_ARGS__)
 #define LOGE(...) __android_log_print(ANDROID_LOG_ERROR, LOG_TAG, __VA_ARGS__)
 
@@ -71,8 +72,8 @@ void ApplyPresence(discordpp::Client& client, const Snapshot& snapshot) {
     activity.SetState(snapshot.state);
 
     discordpp::ActivityAssets assets;
-    assets.SetLargeImage(snapshot.largeImage);
-    assets.SetLargeText(snapshot.largeText);
+    if (!snapshot.largeImage.empty()) assets.SetLargeImage(snapshot.largeImage);
+    if (!snapshot.largeText.empty()) assets.SetLargeText(snapshot.largeText);
     if (!snapshot.smallImage.empty()) assets.SetSmallImage(snapshot.smallImage);
     if (!snapshot.smallText.empty()) assets.SetSmallText(snapshot.smallText);
     activity.SetAssets(std::optional<discordpp::ActivityAssets>(std::move(assets)));
@@ -83,9 +84,18 @@ void ApplyPresence(discordpp::Client& client, const Snapshot& snapshot) {
         activity.SetTimestamps(std::optional<discordpp::ActivityTimestamps>(std::move(timestamps)));
     }
 
+    // The image value is public configuration, not user data, so it is safe to log. This is the
+    // fastest way to tell a bad portal key from a client that never fetched the asset.
+    LOGI("Presence update: large=%s small=%s", snapshot.largeImage.c_str(),
+         snapshot.smallImage.c_str());
+    if (snapshot.largeImage.empty()) LOGW("Presence update has no large image");
+
     client.UpdateRichPresence(std::move(activity), [](discordpp::ClientResult result) {
         if (!result.Successful()) {
-            LOGE("Rich presence update failed: %s", result.Error().c_str());
+            LOGE("Rich presence update failed: type=%d code=%d error=%s",
+                 static_cast<int>(result.Type()), result.ErrorCode(), result.Error().c_str());
+        } else {
+            LOGI("Rich presence update accepted");
         }
     });
 }
