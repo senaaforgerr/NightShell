@@ -14,6 +14,12 @@ object Settings {
     var seccomp
         get() = Preference.getBoolean(key = "seccomp", default = false)
         set(value) = Preference.setBoolean(key = "seccomp",value)
+
+    /** Optional, off by default. The controller performs no SDK work while this is false. */
+    var discord_rich_presence
+        get() = Preference.getBoolean(key = "discord_rich_presence", default = false)
+        set(value) = Preference.setBoolean(key = "discord_rich_presence", value)
+
     var amoled
         get() = Preference.getBoolean(key = "oled", default = false)
         set(value) = Preference.setBoolean(key = "oled",value)

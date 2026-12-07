@@ -19,6 +19,8 @@ import dev.nightshell.libcommons.child
 import dev.nightshell.libcommons.dpToPx
 import dev.nightshell.libcommons.localDir
 import dev.nightshell.settings.Settings
+import dev.nightshell.terminal.discord.DiscordPresenceController
+import dev.nightshell.terminal.discord.TerminalCommandObserver
 import dev.nightshell.terminal.service.SessionService
 import dev.nightshell.terminal.ui.activities.terminal.MainActivity
 import dev.nightshell.terminal.ui.screens.terminal.virtualkeys.*
@@ -95,6 +97,8 @@ fun TerminalViewLayout(
 
         LaunchedEffect(currentId, sessionBinder) {
             if (currentId.isBlank()) return@LaunchedEffect
+            TerminalCommandObserver.reset()
+            DiscordPresenceController.onTerminalSessionChanged()
             viewModel.changeSession(context, sessionBinder, currentId)
             viewModel.virtualKeysView?.virtualKeysViewClient =
                 viewModel.terminalView?.mTermSession?.let { VirtualKeysListener(it) }

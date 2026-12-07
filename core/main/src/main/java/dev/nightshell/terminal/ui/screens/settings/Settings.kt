@@ -2,6 +2,7 @@ package dev.nightshell.terminal.ui.screens.settings
 
 import android.content.Intent
 import android.os.Build
+import android.widget.Toast
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -24,6 +25,7 @@ import dev.nightshell.components.compose.preferences.base.PreferenceLayout
 import dev.nightshell.components.compose.preferences.base.PreferenceTemplate
 import dev.nightshell.resources.strings
 import dev.nightshell.settings.Settings
+import dev.nightshell.terminal.discord.DiscordPresenceController
 import dev.nightshell.terminal.ui.activities.terminal.MainActivity
 import dev.nightshell.terminal.ui.components.SettingsToggle
 import dev.nightshell.terminal.ui.routes.MainActivityRoutes
@@ -274,6 +276,28 @@ fun Settings(
                     }
                 }
             )
+        }
+
+        if (DiscordPresenceController.isConfigured) {
+            PreferenceGroup(heading = "Discord") {
+                SettingsToggle(
+                    label = stringResource(strings.discord_rich_presence),
+                    description = stringResource(strings.discord_rich_presence_desc),
+                    showSwitch = true,
+                    default = Settings.discord_rich_presence,
+                    reactiveSideEffect = { checked ->
+                        val applied = DiscordPresenceController.setEnabled(mainActivity, checked)
+                        if (checked && !applied) {
+                            Toast.makeText(
+                                context,
+                                context.getString(strings.discord_rich_presence_unavailable),
+                                Toast.LENGTH_SHORT
+                            ).show()
+                        }
+                        applied
+                    }
+                )
+            }
         }
     }
 

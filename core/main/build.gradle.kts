@@ -1,4 +1,5 @@
 import java.io.ByteArrayOutputStream
+import java.io.File
 
 plugins {
     alias(libs.plugins.android.library)
@@ -14,6 +15,34 @@ val fullGitCommitHash: Provider<String> =
 val gitCommitDate: Provider<String> =
     providers.exec { commandLine("git", "show", "-s", "--format=%cI", "HEAD") }.standardOutput.asText.map { it.trim() }
 
+/**
+ * The Discord Social SDK is optional. It is consumed from an AAR supplied outside the repository
+ * (proprietary, not redistributable), and the Android application ID is supplied the same way.
+ * Without both, the feature stays hidden and no native code is built or packaged.
+ */
+val discordSdkAar: File? = providers.gradleProperty("discordSdkAar")
+    .orElse(providers.environmentVariable("DISCORD_SDK_AAR"))
+    .orNull
+    ?.let { file(it) }
+    ?.takeIf { it.isFile }
+
+val discordApplicationId: String = providers.gradleProperty("discordApplicationId")
+    .orElse(providers.environmentVariable("DISCORD_APPLICATION_ID"))
+    .orNull
+    ?.trim()
+    .orEmpty()
+
+val escapedDiscordApplicationId: String =
+    discordApplicationId.replace("\\", "\\\\").replace("\"", "\\\"")
+
+val discordApplicationIdValid: Boolean =
+    discordApplicationId.isNotEmpty() &&
+        discordApplicationId.length <= 20 &&
+        discordApplicationId.all { it in '0'..'9' } &&
+        discordApplicationId.toULongOrNull() != 0UL
+
+val discordBuildEnabled: Boolean = discordSdkAar != null && discordApplicationIdValid
+
 
 
 android {
@@ -25,6 +54,21 @@ android {
         minSdk = 24
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         consumerProguardFiles("consumer-rules.pro")
+
+        buildConfigField("String", "DISCORD_APPLICATION_ID", "\"$escapedDiscordApplicationId\"")
+        buildConfigField("Boolean", "DISCORD_RICH_PRESENCE_AVAILABLE", "$discordBuildEnabled")
+
+        if (discordBuildEnabled) {
+            externalNativeBuild {
+                cmake {
+                    cppFlags("")
+                }
+            }
+        }
+    }
+
+    if (discordBuildEnabled) {
+        ndkVersion = "29.0.13846066"
     }
 
     buildTypes {
@@ -54,6 +98,18 @@ android {
     buildFeatures {
         viewBinding = true
         compose = true
+        if (discordBuildEnabled) {
+            prefab = true
+        }
+    }
+
+    if (discordBuildEnabled) {
+        externalNativeBuild {
+            cmake {
+                path("src/main/cpp/CMakeLists.txt")
+                version = "3.22.1"
+            }
+        }
     }
 
 
@@ -94,6 +150,11 @@ dependencies {
     implementation(project(":core:proot"))
     implementation("com.github.termux.termux-app:terminal-view:v0.118.3")
     implementation("com.github.termux.termux-app:terminal-emulator:v0.118.3")
+
+    if (discordBuildEnabled) {
+        val aar = requireNotNull(discordSdkAar)
+        implementation(files(aar))
+    }
 
     testImplementation(libs.junit)
 }

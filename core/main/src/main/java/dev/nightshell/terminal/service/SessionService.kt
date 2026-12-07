@@ -16,6 +16,7 @@ import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.core.app.NotificationCompat
 import dev.nightshell.resources.drawables
+import dev.nightshell.terminal.discord.DiscordPresenceController
 import dev.nightshell.settings.Settings
 import dev.nightshell.terminal.ui.activities.terminal.MainActivity
 import dev.nightshell.terminal.ui.screens.terminal.CustomSessions
@@ -36,6 +37,8 @@ class SessionService : Service() {
     val sessionOrder = mutableStateListOf<String>()
     val sessionStatus = mutableStateMapOf<String, SessionStatus>()
 
+    private var discordSessionActive = false
+
     private val initialMode = CustomSessions.resolveDefaultSession()
     var currentSession = mutableStateOf(
         Pair(initialMode.second?.name ?: "Session 1", initialMode.first)
@@ -54,6 +57,7 @@ class SessionService : Service() {
             sessionOrder.clear()
             currentSession.value = Pair("", Settings.working_Mode)
             updateNotification()
+            syncDiscordPresence()
         }
 
         fun createSession(
@@ -82,6 +86,7 @@ class SessionService : Service() {
                     currentSession.value = Pair(id, workingMode)
                 }
                 updateNotification()
+                syncDiscordPresence()
             }
         }
 
@@ -104,6 +109,7 @@ class SessionService : Service() {
             pendingCommands[id] = pending
             sessionStatus[id] = SessionStatus.RUNNING
             updateNotification()
+            syncDiscordPresence()
             return session
         }
 
@@ -197,6 +203,7 @@ class SessionService : Service() {
             }
 
             updateNotification()
+            syncDiscordPresence()
             if (sessions.isEmpty() && stopIfEmpty) {
                 stopSelf()
             }
@@ -206,6 +213,7 @@ class SessionService : Service() {
             val id = idOf(session) ?: return
             sessionStatus[id] = SessionStatus.EXITED
             updateNotification()
+            syncDiscordPresence()
         }
 
         fun refreshSessionStatus() {
@@ -216,6 +224,7 @@ class SessionService : Service() {
                     SessionStatus.EXITED
                 }
             }
+            syncDiscordPresence()
         }
     }
 
@@ -228,6 +237,10 @@ class SessionService : Service() {
 
     override fun onDestroy() {
         sessions.values.forEach { it.finishIfRunning() }
+        if (discordSessionActive) {
+            discordSessionActive = false
+            DiscordPresenceController.onSessionEnded()
+        }
         super.onDestroy()
     }
 
@@ -248,6 +261,10 @@ class SessionService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == "ACTION_EXIT") {
             sessions.values.forEach { it.finishIfRunning() }
+            if (discordSessionActive) {
+                discordSessionActive = false
+                DiscordPresenceController.onSessionEnded()
+            }
             stopSelf()
         }
         return super.onStartCommand(intent, flags, startId)
@@ -293,6 +310,18 @@ class SessionService : Service() {
             description = "Notification for Terminal Service"
         }
         notificationManager.createNotificationChannel(channel)
+    }
+
+    private fun syncDiscordPresence() {
+        val runningId = sessionOrder.firstOrNull { sessionStatus[it] == SessionStatus.RUNNING }
+        if (runningId != null && !discordSessionActive) {
+            discordSessionActive = true
+            val mode = sessionList[runningId] ?: Settings.working_Mode
+            DiscordPresenceController.onSessionStarted(System.currentTimeMillis(), mode)
+        } else if (runningId == null && discordSessionActive) {
+            discordSessionActive = false
+            DiscordPresenceController.onSessionEnded()
+        }
     }
 
     private fun updateNotification() {

@@ -103,6 +103,7 @@ import dev.nightshell.terminal.files.SyntaxColors
 import dev.nightshell.terminal.files.SyntaxHighlighter
 import dev.nightshell.terminal.files.TextFileIO
 import dev.nightshell.terminal.files.VPath
+import dev.nightshell.terminal.discord.DiscordPresenceController
 import dev.nightshell.terminal.ui.routes.MainActivityRoutes
 import dev.nightshell.terminal.ui.screens.files.FileOpenTargets
 import kotlinx.coroutines.Dispatchers
@@ -160,6 +161,14 @@ fun EditorScreen(navController: NavController) {
     var draftPrompt by remember { mutableStateOf<Pair<EditorTab, String>?>(null) }
 
     val tab = EditorTabs.active
+
+    LaunchedEffect(tab?.file?.absolutePath) {
+        DiscordPresenceController.onEditorActive(
+            fileName = tab?.file?.name,
+            language = tab?.file?.name?.let { Languages.forFile(it).displayName },
+            projectName = tab?.path?.segments?.dropLast(1)?.firstOrNull(),
+        )
+    }
 
     LaunchedEffect(message) {
         val text = message ?: return@LaunchedEffect

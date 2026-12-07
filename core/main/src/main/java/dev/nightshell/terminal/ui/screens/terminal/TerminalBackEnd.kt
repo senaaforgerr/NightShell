@@ -12,6 +12,8 @@ import com.blankj.utilcode.util.ClipboardUtils
 import com.blankj.utilcode.util.KeyboardUtils
 import dev.nightshell.libcommons.child
 import dev.nightshell.settings.Settings
+import dev.nightshell.terminal.discord.DiscordPresenceController
+import dev.nightshell.terminal.discord.TerminalCommandObserver
 import dev.nightshell.terminal.service.SessionService
 import dev.nightshell.terminal.ui.activities.terminal.MainActivity
 import dev.nightshell.terminal.ui.screens.terminal.virtualkeys.SpecialButton
@@ -41,10 +43,14 @@ class TerminalBackEnd(
         val view = terminal ?: return
         if (view.mTermSession !== changedSession) return
         view.onScreenUpdated()
+        if (DiscordPresenceController.isEnabled()) {
+            TerminalCommandObserver.onTerminalOutput(view)
+        }
     }
 
     override fun onTitleChanged(changedSession: TerminalSession) {}
     override fun onSessionFinished(finishedSession: TerminalSession) {
+        TerminalCommandObserver.reset()
         sessionBinder?.markSessionFinished(finishedSession)
         terminal?.takeIf { it.mTermSession === finishedSession }?.onScreenUpdated()
     }

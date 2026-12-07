@@ -26,6 +26,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import dev.nightshell.libcommons.child
 import dev.nightshell.libcommons.localDir
+import dev.nightshell.terminal.discord.DiscordPresenceController
 import dev.nightshell.terminal.ui.navHosts.MainActivityNavHost
 import dev.nightshell.terminal.ui.routes.MainActivityRoutes
 import dev.nightshell.terminal.ui.screens.terminal.CustomSession
@@ -91,7 +92,9 @@ class MainActivity : ComponentActivity() {
                     val keyboardController = LocalSoftwareKeyboardController.current
 
                     LaunchedEffect(backStackEntry?.destination?.route) {
-                        if (backStackEntry?.destination?.route != MainActivityRoutes.MainScreen.route) {
+                        val route = backStackEntry?.destination?.route
+                        DiscordPresenceController.onRouteChanged(route)
+                        if (route != MainActivityRoutes.MainScreen.route) {
                             focusManager.clearFocus(force = true)
                             terminalViewModel.terminalView?.clearFocus()
                             keyboardController?.hide()
@@ -121,9 +124,11 @@ class MainActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         viewModel.startAndBindService(this)
+        DiscordPresenceController.onActivityAvailable(this)
     }
 
     override fun onStop() {
+        DiscordPresenceController.onAppBackgrounded()
         super.onStop()
         viewModel.unbindService(this)
     }
