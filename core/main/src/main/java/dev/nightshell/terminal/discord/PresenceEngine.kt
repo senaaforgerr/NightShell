@@ -51,6 +51,12 @@ class PresenceEngine(environment: String) {
         command = kind
     }
 
+    private fun smallImage(key: String): String =
+        if (PresenceAssets.SMALL_IMAGES_AVAILABLE) key else ""
+
+    private fun smallText(text: String): String =
+        if (PresenceAssets.SMALL_IMAGES_AVAILABLE) text else ""
+
     fun snapshot(): PresenceSnapshot? {
         if (!sessionActive) return null
         val kind = when {
@@ -68,8 +74,8 @@ class PresenceEngine(environment: String) {
                 state = "Building project",
                 largeImageKey = PresenceAssets.LARGE,
                 largeText = project,
-                smallImageKey = PresenceAssets.TOOL_TERMINAL,
-                smallText = "Terminal",
+                smallImageKey = smallImage(PresenceAssets.TOOL_TERMINAL),
+                smallText = smallText("Terminal"),
                 startTimestampSeconds = sessionStartedAtSeconds,
             )
             PresenceKind.RUNNING -> PresenceSnapshot(
@@ -78,8 +84,8 @@ class PresenceEngine(environment: String) {
                 state = "Running application",
                 largeImageKey = PresenceAssets.LARGE,
                 largeText = project,
-                smallImageKey = PresenceAssets.TOOL_TERMINAL,
-                smallText = "Terminal",
+                smallImageKey = smallImage(PresenceAssets.TOOL_TERMINAL),
+                smallText = smallText("Terminal"),
                 startTimestampSeconds = sessionStartedAtSeconds,
             )
             PresenceKind.CODING -> PresenceSnapshot(
@@ -88,8 +94,8 @@ class PresenceEngine(environment: String) {
                 state = fileName?.let { "Editing $it" } ?: "Editing a file",
                 largeImageKey = PresenceAssets.LARGE,
                 largeText = project,
-                smallImageKey = PresenceAssets.TOOL_EDITOR,
-                smallText = language ?: "Code",
+                smallImageKey = smallImage(PresenceAssets.TOOL_EDITOR),
+                smallText = smallText(language ?: "Code"),
                 startTimestampSeconds = sessionStartedAtSeconds,
             )
             PresenceKind.TERMINAL -> PresenceSnapshot(
@@ -98,8 +104,8 @@ class PresenceEngine(environment: String) {
                 state = "Terminal session",
                 largeImageKey = PresenceAssets.LARGE,
                 largeText = project,
-                smallImageKey = PresenceAssets.TOOL_TERMINAL,
-                smallText = "Terminal",
+                smallImageKey = smallImage(PresenceAssets.TOOL_TERMINAL),
+                smallText = smallText("Terminal"),
                 startTimestampSeconds = sessionStartedAtSeconds,
             )
             PresenceKind.EXPLORING -> PresenceSnapshot(
@@ -108,8 +114,8 @@ class PresenceEngine(environment: String) {
                 state = "Exploring files",
                 largeImageKey = PresenceAssets.LARGE,
                 largeText = project,
-                smallImageKey = PresenceAssets.TOOL_FILES,
-                smallText = "Files",
+                smallImageKey = smallImage(PresenceAssets.TOOL_FILES),
+                smallText = smallText("Files"),
                 startTimestampSeconds = sessionStartedAtSeconds,
             )
             PresenceKind.IDLE -> null

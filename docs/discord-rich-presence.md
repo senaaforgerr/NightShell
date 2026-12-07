@@ -14,8 +14,8 @@ Only these fields leave the device:
 | State | `Editing main.cpp`, `Building project`, `Running application` | local classification |
 | Large image | `presence.png` URL | external HTTPS asset, pinned by commit |
 | Large text | project folder name, or `NightShell` | active editor path |
-| Small image | `tool_editor`, `tool_terminal`, `tool_files` | active route |
-| Small text | language name, `Terminal`, `Files` | active editor file extension |
+| Small image | *(none while disabled)* | portal assets not yet uploaded |
+| Small text | *(none while disabled)* | disabled with the small image |
 | Start timestamp | session start (Unix seconds) | `SessionService` lifecycle |
 
 Never published: file contents, absolute paths, raw commands, terminal output, environment
@@ -63,6 +63,11 @@ export DISCORD_APPLICATION_ID=1234567890123456789
 | `tool_editor` | optional small image while editing |
 | `tool_files` | optional small image while browsing files |
 
+They are disabled in `PresenceAssets.SMALL_IMAGES_AVAILABLE` because the current application
+portal lists only the large asset. Sending a key that does not exist can make Discord reject the
+whole activity, so NightShell sends no small image or small text until all three keys are visible
+under the same Application ID. Then set the flag to `true` and rebuild.
+
 The large image is **not** a portal key. `PresenceAssets.LARGE` points at the public 1024x1024
 `assets/discord/presence.png` through a commit-pinned `raw.githubusercontent.com` URL. The Social
 SDK accepts external URLs for `ActivityAssets.largeImage`, so this path does not depend on the
@@ -75,8 +80,8 @@ page is opened while the URL shows the **same** Application ID that is compiled 
 the uploaded asset is visibly listed there.
 
 To use portal artwork instead, upload the image, copy the key shown in the portal, replace
-`PresenceAssets.LARGE` with that key, and rebuild. A missing small image is omitted by Discord; it
-does not crash NightShell.
+`PresenceAssets.LARGE` with that key, and rebuild. Keep the small images disabled unless their keys
+are confirmed in the same portal.
 
 The committed image is `assets/discord/presence.png` (1024x1024, RGB PNG, under 512 KB). Keep any
 replacement square, public, direct-linkable, and below the SDK's 300-character image limit. Because

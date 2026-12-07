@@ -32,12 +32,22 @@ enum class PresenceKind {
  * the commit that added it, so a later branch rewrite cannot change what the URL serves. Keep it
  * under the SDK's 300-character image limit.
  *
- * Small images stay optional portal keys; a missing key is simply not rendered by Discord.
+ * Small images are disabled until their portal assets exist. Sending an unknown key can make
+ * Discord reject the whole activity, so [PresenceEngine] blanks the small fields while
+ * [SMALL_IMAGES_AVAILABLE] is false.
  */
 object PresenceAssets {
     const val LARGE =
         "https://raw.githubusercontent.com/senaaforgerr/NightShell/" +
             "81d31ea857d573a45f9c6c39d1da02e1f13e6236/assets/discord/presence.png"
+
+    /**
+     * The portal for the compiled Application ID currently lists only the large asset. Sending a
+     * small-image key that does not exist can make Discord reject the whole activity, so keep
+     * these disabled until all three are visible under the same Application ID. The keys are kept
+     * here so enabling them is a one-line change once they exist.
+     */
+    const val SMALL_IMAGES_AVAILABLE = false
     const val TOOL_TERMINAL = "tool_terminal"
     const val TOOL_EDITOR = "tool_editor"
     const val TOOL_FILES = "tool_files"

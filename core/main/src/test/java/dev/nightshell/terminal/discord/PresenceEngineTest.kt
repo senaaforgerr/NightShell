@@ -32,7 +32,7 @@ class PresenceEngineTest {
     }
 
     @Test
-    fun `editor state reports only the file name and language`() {
+    fun `editor state reports only the file name and no path`() {
         val engine = engine()
         engine.startSession(1_000, "Coding in Ubuntu 24.04")
         engine.setRoute(PresenceRoute.EDITOR)
@@ -42,7 +42,7 @@ class PresenceEngineTest {
 
         assertEquals(PresenceKind.CODING, snapshot.kind)
         assertEquals("Editing main.cpp", snapshot.state)
-        assertEquals("C++", snapshot.smallText)
+        assertEquals("", snapshot.smallText)
         assertEquals("NightShell", snapshot.largeText)
         assertFalse(snapshot.key.contains("/root/private"))
     }
@@ -121,20 +121,23 @@ class PresenceEngineTest {
     }
 
     @Test
-    fun `assets follow the active route and retain the session timestamp`() {
+    fun `large image survives route changes while optional small images are omitted`() {
         val engine = engine()
         engine.startSession(7_000, "Coding in Ubuntu 24.04")
 
         engine.setRoute(PresenceRoute.TERMINAL)
         assertEquals(PresenceAssets.LARGE, engine.snapshot()!!.largeImageKey)
-        assertEquals(PresenceAssets.TOOL_TERMINAL, engine.snapshot()!!.smallImageKey)
+        assertEquals("", engine.snapshot()!!.smallImageKey)
 
         engine.setRoute(PresenceRoute.EDITOR)
-        assertEquals(PresenceAssets.TOOL_EDITOR, engine.snapshot()!!.smallImageKey)
+        assertEquals(PresenceAssets.LARGE, engine.snapshot()!!.largeImageKey)
+        assertEquals("", engine.snapshot()!!.smallImageKey)
 
         engine.setRoute(PresenceRoute.FILES)
         val exploring = engine.snapshot()!!
-        assertEquals(PresenceAssets.TOOL_FILES, exploring.smallImageKey)
+        assertEquals(PresenceAssets.LARGE, exploring.largeImageKey)
+        assertEquals("", exploring.smallImageKey)
+        assertEquals("", exploring.smallText)
         assertEquals(7_000L, exploring.startTimestampSeconds)
     }
 
