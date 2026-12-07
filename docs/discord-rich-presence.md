@@ -12,7 +12,7 @@ Only these fields leave the device:
 | Application name | `NightShell` | fixed |
 | Details | `Coding in Ubuntu 24.04` | fixed environment string |
 | State | `Editing main.cpp`, `Building project`, `Running application` | local classification |
-| Large image | `nightshell` | Discord application asset key |
+| Large image | `1796665298301` | Discord application asset key |
 | Large text | project folder name, or `NightShell` | active editor path |
 | Small image | `tool_editor`, `tool_terminal`, `tool_files` | active route |
 | Small text | language name, `Terminal`, `Files` | active editor file extension |
@@ -55,17 +55,20 @@ export DISCORD_APPLICATION_ID=1234567890123456789
 1. Create an application in the [Discord Developer Portal](https://discord.com/developers/applications).
 2. Enable the Social SDK / Rich Presence integration for the application as required by Discord.
 3. Copy the numeric Application ID into the build property above.
-4. Open **Rich Presence → Art Assets** and upload these keys:
+4. Open **Rich Presence → Art Assets** and upload the artwork. The portal assigns each upload a
+   lowercase key. The current NightShell application uses:
 
 | Asset key | Purpose |
 | --- | --- |
-| `nightshell` | large image |
-| `tool_terminal` | small image for the terminal |
-| `tool_editor` | small image while editing |
-| `tool_files` | small image while browsing files |
+| `1796665298301` | large image |
+| `tool_terminal` | optional small image for the terminal |
+| `tool_editor` | optional small image while editing |
+| `tool_files` | optional small image while browsing files |
 
-Asset names are case-sensitive. Missing assets make Discord fall back to the application icon; they
-do not crash NightShell. The keys are defined once in `PresenceAssets.kt`.
+If you upload different artwork, update `PresenceAssets.LARGE` and the optional small keys in
+`core/main/src/main/java/dev/nightshell/terminal/discord/PresenceModels.kt` to the keys shown in the
+portal. A missing large image resolves to Discord's placeholder; a missing small image is omitted.
+Neither crashes NightShell.
 
 ## Behaviour
 
