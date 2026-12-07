@@ -8,6 +8,7 @@ import android.os.Build
 import android.os.Bundle
 import android.provider.OpenableColumns
 import android.view.View
+import android.view.ViewTreeObserver
 import android.view.inputmethod.InputMethodManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -26,6 +27,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import dev.nightshell.libcommons.child
 import dev.nightshell.libcommons.localDir
+import dev.nightshell.terminal.StartupTrace
 import dev.nightshell.terminal.discord.DiscordPresenceController
 import dev.nightshell.terminal.ui.navHosts.MainActivityNavHost
 import dev.nightshell.terminal.ui.routes.MainActivityRoutes
@@ -58,7 +60,9 @@ class MainActivity : ComponentActivity() {
         }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        StartupTrace.markNow("activity_create_start")
         super.onCreate(savedInstanceState)
+        traceFirstFrame()
         ThemeManager.apply(this)
         enableEdgeToEdge()
         requestPermission()
@@ -113,6 +117,18 @@ class MainActivity : ComponentActivity() {
         }
         
         setupKeyboardListener()
+        StartupTrace.markNow("activity_create_end")
+    }
+
+    private fun traceFirstFrame() {
+        val decor = window.decorView
+        decor.viewTreeObserver.addOnPreDrawListener(object : ViewTreeObserver.OnPreDrawListener {
+            override fun onPreDraw(): Boolean {
+                decor.viewTreeObserver.removeOnPreDrawListener(this)
+                StartupTrace.markNow("first_frame")
+                return true
+            }
+        })
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -123,6 +139,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
+        StartupTrace.markNow("activity_start")
         viewModel.startAndBindService(this)
         DiscordPresenceController.onActivityAvailable(this)
     }

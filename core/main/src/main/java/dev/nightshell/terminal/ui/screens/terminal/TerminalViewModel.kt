@@ -2,6 +2,7 @@ package dev.nightshell.terminal.ui.screens.terminal
 
 import android.content.Context
 import android.graphics.Typeface
+import android.os.SystemClock
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -9,6 +10,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.lifecycle.ViewModel
 import dev.nightshell.settings.Settings
+import dev.nightshell.terminal.StartupTrace
 import dev.nightshell.terminal.service.SessionService
 import dev.nightshell.terminal.ui.activities.terminal.MainActivity
 import dev.nightshell.terminal.ui.screens.settings.WorkingMode
@@ -20,6 +22,7 @@ import java.lang.ref.WeakReference
 class TerminalViewModel : ViewModel() {
     private var terminalViewRef = WeakReference<TerminalView>(null)
     private var virtualKeysViewRef = WeakReference<VirtualKeysView>(null)
+    private var reportedFullyDrawn = false
 
     val terminalView: TerminalView? get() = terminalViewRef.get()
     val virtualKeysView: VirtualKeysView? get() = virtualKeysViewRef.get()
@@ -77,8 +80,10 @@ class TerminalViewModel : ViewModel() {
 
         val terminal = terminalView ?: return
         terminal.setBackgroundColor(android.graphics.Color.TRANSPARENT)
+        val attachStarted = SystemClock.uptimeMillis()
         terminal.attachSession(session)
         terminal.setTerminalViewClient(client)
+        StartupTrace.markDuration("terminal_attach", attachStarted)
 
         terminal.post {
             val fgColor = TerminalUtils.getViewColor()
@@ -86,6 +91,11 @@ class TerminalViewModel : ViewModel() {
             terminal.keepScreenOn = true
             terminal.requestFocus()
             terminal.isFocusableInTouchMode = true
+            if (!reportedFullyDrawn) {
+                reportedFullyDrawn = true
+                activity.reportFullyDrawn()
+                StartupTrace.markNow("terminal_visible")
+            }
 
             terminal.mEmulator?.mColors?.mCurrentColors?.apply {
                 set(256, fgColor)
