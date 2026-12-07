@@ -12,7 +12,7 @@ Only these fields leave the device:
 | Application name | `NightShell` | fixed |
 | Details | `Coding in Ubuntu 24.04` | fixed environment string |
 | State | `Editing main.cpp`, `Building project`, `Running application` | local classification |
-| Large image | `1796665298301` | Discord application asset key |
+| Large image | `presence.png` URL | external HTTPS asset, pinned by commit |
 | Large text | project folder name, or `NightShell` | active editor path |
 | Small image | `tool_editor`, `tool_terminal`, `tool_files` | active route |
 | Small text | language name, `Terminal`, `Files` | active editor file extension |
@@ -55,20 +55,41 @@ export DISCORD_APPLICATION_ID=1234567890123456789
 1. Create an application in the [Discord Developer Portal](https://discord.com/developers/applications).
 2. Enable the Social SDK / Rich Presence integration for the application as required by Discord.
 3. Copy the numeric Application ID into the build property above.
-4. Open **Rich Presence → Art Assets** and upload the artwork. The portal assigns each upload a
-   lowercase key. The current NightShell application uses:
+4. Optionally open **Rich Presence → Art Assets** and upload the small images:
 
 | Asset key | Purpose |
 | --- | --- |
-| `1796665298301` | large image |
 | `tool_terminal` | optional small image for the terminal |
 | `tool_editor` | optional small image while editing |
 | `tool_files` | optional small image while browsing files |
 
-If you upload different artwork, update `PresenceAssets.LARGE` and the optional small keys in
-`core/main/src/main/java/dev/nightshell/terminal/discord/PresenceModels.kt` to the keys shown in the
-portal. A missing large image resolves to Discord's placeholder; a missing small image is omitted.
-Neither crashes NightShell.
+The large image is **not** a portal key. `PresenceAssets.LARGE` points at the public 1024x1024
+`assets/discord/presence.png` through a commit-pinned `raw.githubusercontent.com` URL. The Social
+SDK accepts external URLs for `ActivityAssets.largeImage`, so this path does not depend on the
+portal asset being saved under the same application as the Application ID.
+
+This replaced the previous `1796665298301` key. That key did not change what the Android client
+rendered after the APK was reinstalled, and the portal upload could not be verified as belonging to
+the application used by the SDK. Do not switch back to a portal key unless the portal's Art Assets
+page is opened while the URL shows the **same** Application ID that is compiled into the APK, and
+the uploaded asset is visibly listed there.
+
+To use portal artwork instead, upload the image, copy the key shown in the portal, replace
+`PresenceAssets.LARGE` with that key, and rebuild. A missing small image is omitted by Discord; it
+does not crash NightShell.
+
+The committed image is `assets/discord/presence.png` (1024x1024, RGB PNG, under 512 KB). Keep any
+replacement square, public, direct-linkable, and below the SDK's 300-character image limit. Because
+the URL is pinned to a commit, changing the file on a branch does not silently change what Discord
+fetches; update the URL deliberately.
+
+### Why the previous artwork looked empty
+
+The file named `1796665298301.jpg` is effectively identical to the Discord application icon: a
+black background with a blue ribbon. At the size Discord renders the tile, most of it is black, so
+even a successful fetch could look like the empty circle. `assets/discord/presence.png` keeps the
+ribbon but lifts the background and brightens the ribbon, so the tile is visible in Discord's dark
+theme.
 
 ## Behaviour
 
@@ -106,6 +127,22 @@ The classifier understands common build and run forms for Make, CMake, Gradle, M
 Docker/Podman Compose, and direct `./binary` execution. It deliberately ignores commands it does not
 recognise rather than guessing.
 
+## Startup diagnostics
+
+Cold-start marks are debug-only and use the tag `NightShellStartup`:
+
+- `app_create_start` / `app_create_end`, `rootfs_check`, `font_load`
+- `activity_create_start` / `activity_create_end`, `first_frame`, `activity_start`
+- `session_attach`, `terminal_attach`, `terminal_visible`
+
+Read them with `adb logcat -s NightShellStartup`. The rootfs is checked once before the first
+composition, the 2.47 MB font is parsed on an IO thread, and session setup waits for the first
+terminal frame before writing scripts and forking proot. `terminal_visible` is also reported through
+`reportFullyDrawn()`.
+
+Discord diagnostics use `NightShellDiscord` and print the large/small image values and the SDK
+result type/code. Only public asset identifiers are logged, never terminal content.
+
 ## Tests
 
 Pure JVM tests live in `core/main/src/test/java/dev/nightshell/terminal/discord/`:
@@ -121,6 +158,8 @@ Pure JVM tests live in `core/main/src/test/java/dev/nightshell/terminal/discord/
 - duplicate suppression
 - path-free file/project/language text
 - missing SDK behaviour through the `PresenceBackend` seam
+- prepared large-image URL invariants (HTTPS, PNG, SDK length limit)
+- rootfs marker/version rules used by the cold-start check
 
 Run them with the normal module test task:
 
@@ -152,3 +191,8 @@ from public source alone.
 - If the native SDK fails after the worker starts (for example Discord restarts), the failure is
   logged and presence stays absent; NightShell keeps running. The next enable or session start
   retries with a fresh worker.
+- Discord caches external images by URL. To change the artwork, publish a new commit-pinned URL
+  instead of overwriting the file behind an existing URL; clearing Discord's cache is not a reliable
+  deployment strategy.
+- The external image must remain publicly reachable. If GitHub raw is unavailable on the device's
+  network, Discord falls back to its placeholder; the text fields still update.
