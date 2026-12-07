@@ -44,14 +44,14 @@ class PresenceRuntimeTest {
 
     private class Fixture(
         enabled: Boolean = false,
-        supported: Boolean = true,
-        installed: Boolean = true,
+        supportedInitially: Boolean = true,
+        installedInitially: Boolean = true,
     ) {
         val store = FakeStore(enabled)
         val backend = FakeBackend()
         val engine = PresenceEngine("Coding in Ubuntu 24.04")
-        var supported = supported
-        var installed = installed
+        var supported = supportedInitially
+        var installed = installedInitially
         val runtime = DiscordPresenceRuntime(
             settings = DiscordPresenceSettings(store),
             backend = backend,
@@ -80,7 +80,7 @@ class PresenceRuntimeTest {
 
     @Test
     fun `enabling is rejected when the build is unsupported`() {
-        val f = Fixture(supported = false)
+        val f = Fixture(supportedInitially = false)
 
         assertFalse(f.runtime.setEnabled(true))
         assertFalse(f.store.value)
@@ -89,7 +89,7 @@ class PresenceRuntimeTest {
 
     @Test
     fun `enabling is rejected when Discord is not installed`() {
-        val f = Fixture(installed = false)
+        val f = Fixture(installedInitially = false)
 
         assertFalse(f.runtime.setEnabled(true))
         assertFalse(f.store.value)
@@ -201,7 +201,7 @@ class PresenceRuntimeTest {
 
     @Test
     fun `resume does not disable a persisted setting when Discord is missing`() {
-        val f = Fixture(enabled = true, installed = false)
+        val f = Fixture(enabled = true, installedInitially = false)
         f.runtime.onSessionStarted(1_000, "Coding in Ubuntu 24.04")
 
         assertFalse(f.runtime.resumeIfEnabled())
@@ -211,7 +211,7 @@ class PresenceRuntimeTest {
 
     @Test
     fun `resume starts a persisted session when Discord becomes available`() {
-        val f = Fixture(enabled = true, installed = false)
+        val f = Fixture(enabled = true, installedInitially = false)
         f.runtime.onSessionStarted(1_000, "Coding in Ubuntu 24.04")
         assertFalse(f.runtime.resumeIfEnabled())
 
