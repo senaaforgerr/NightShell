@@ -27,7 +27,7 @@ object DiscordPresenceNative {
             snapshot.largeText,
             snapshot.smallImageKey,
             snapshot.smallText,
-            snapshot.startTimestampMs ?: 0L,
+            snapshot.startTimestampSeconds ?: 0L,
         )
     }.getOrDefault(false)
 
@@ -40,7 +40,7 @@ object DiscordPresenceNative {
                 snapshot.largeText,
                 snapshot.smallImageKey,
                 snapshot.smallText,
-                snapshot.startTimestampMs ?: 0L,
+                snapshot.startTimestampSeconds ?: 0L,
             )
         }
     }
@@ -61,7 +61,7 @@ object DiscordPresenceNative {
         largeText: String,
         smallImage: String,
         smallText: String,
-        startTimestampMs: Long,
+        startTimestampSeconds: Long,
     ): Boolean
 
     private external fun nativeUpdate(
@@ -71,7 +71,7 @@ object DiscordPresenceNative {
         largeText: String,
         smallImage: String,
         smallText: String,
-        startTimestampMs: Long,
+        startTimestampSeconds: Long,
     )
 
     private external fun nativeClear()

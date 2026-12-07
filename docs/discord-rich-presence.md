@@ -16,7 +16,7 @@ Only these fields leave the device:
 | Large text | project folder name, or `NightShell` | active editor path |
 | Small image | `tool_editor`, `tool_terminal`, `tool_files` | active route |
 | Small text | language name, `Terminal`, `Files` | active editor file extension |
-| Start timestamp | session start | `SessionService` lifecycle |
+| Start timestamp | session start (Unix seconds) | `SessionService` lifecycle |
 
 Never published: file contents, absolute paths, raw commands, terminal output, environment
 variables, credentials, URLs, device identifiers, or Discord user data.
@@ -74,7 +74,8 @@ do not crash NightShell. The keys are defined once in `PresenceAssets.kt`.
   missing or the SDK is unavailable, the switch stays off and a short message is shown.
 - Presence starts only while a NightShell terminal session is running. Leaving the app does not
   clear it; ending the last session or destroying `SessionService` clears it immediately.
-- Activity changes reuse the original session start timestamp, so the elapsed timer does not reset.
+- Activity changes reuse the original session start timestamp (Unix seconds), so the elapsed timer
+  does not reset.
 - Updates are event-driven, debounced by 1 s, and duplicate snapshots are suppressed before
   touching JNI.
 - All `discordpp` client calls happen on one dedicated native worker. `RunCallbacks` is pumped there every 100 ms;
@@ -140,6 +141,11 @@ from public source alone.
   session rather than kept alive artificially.
 - The AAR is not redistributed. Release builds must inject it and the Application ID from a private
   location, and must review Discord's license terms before shipping.
+- The AAR declares microphone, Bluetooth, and foreground-service permissions plus an
+  `AuthenticationActivity` and `ForegroundService` for voice/OAuth.
+  `app/src/main/AndroidManifest.xml` removes those permissions and both components with
+  `tools:node="remove"` because NightShell only uses the unauthenticated presence path. The no-SDK
+  build contains neither the AAR nor its declarations.
 - If the native SDK fails after the worker starts (for example Discord restarts), the failure is
   logged and presence stays absent; NightShell keeps running. The next enable or session start
   retries with a fresh worker.

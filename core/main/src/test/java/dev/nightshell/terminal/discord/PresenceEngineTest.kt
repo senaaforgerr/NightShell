@@ -19,7 +19,7 @@ class PresenceEngineTest {
     @Test
     fun `terminal session is the base state`() {
         val engine = engine()
-        engine.startSession(1_700_000_000_000, "Coding in Ubuntu 24.04")
+        engine.startSession(1_700_000_000, "Coding in Ubuntu 24.04")
 
         val snapshot = engine.snapshot()!!
 
@@ -28,7 +28,7 @@ class PresenceEngineTest {
         assertEquals("Terminal session", snapshot.state)
         assertEquals(PresenceAssets.LARGE, snapshot.largeImageKey)
         assertEquals("NightShell", snapshot.largeText)
-        assertEquals(1_700_000_000_000L, snapshot.startTimestampMs)
+        assertEquals(1_700_000_000L, snapshot.startTimestampSeconds)
     }
 
     @Test
@@ -73,11 +73,11 @@ class PresenceEngineTest {
         engine.setRoute(PresenceRoute.FILES)
         engine.setCommand(CommandKind.BUILD)
 
-        assertEquals(42_000L, engine.snapshot()!!.startTimestampMs)
+        assertEquals(42_000L, engine.snapshot()!!.startTimestampSeconds)
         engine.setCommand(CommandKind.NONE)
         engine.setRoute(PresenceRoute.EDITOR)
         engine.setEditor("Main.kt", "Kotlin", null)
-        assertEquals(42_000L, engine.snapshot()!!.startTimestampMs)
+        assertEquals(42_000L, engine.snapshot()!!.startTimestampSeconds)
     }
 
     @Test

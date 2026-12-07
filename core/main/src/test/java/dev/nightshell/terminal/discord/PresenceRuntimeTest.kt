@@ -21,8 +21,12 @@ class PresenceRuntimeTest {
         var updates = 0
         var clears = 0
         var stops = 0
+        var availabilityChecks = 0
 
-        override fun isAvailable(): Boolean = available
+        override fun isAvailable(): Boolean {
+            availabilityChecks++
+            return available
+        }
 
         override fun start(snapshot: PresenceSnapshot): Boolean {
             starts++
@@ -75,6 +79,7 @@ class PresenceRuntimeTest {
         assertEquals(0, f.backend.updates)
         assertEquals(0, f.backend.clears)
         assertEquals(0, f.backend.stops)
+        assertEquals(0, f.backend.availabilityChecks)
         assertFalse(f.runtime.publish())
     }
 

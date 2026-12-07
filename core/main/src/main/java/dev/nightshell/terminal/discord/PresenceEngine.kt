@@ -8,7 +8,7 @@ class PresenceEngine(environment: String) {
     var environment: String = environment
 
     private var sessionActive = false
-    private var sessionStartedAt: Long? = null
+    private var sessionStartedAtSeconds: Long? = null
     private var route = PresenceRoute.TERMINAL
     private var command = CommandKind.NONE
     private var fileName: String? = null
@@ -17,11 +17,11 @@ class PresenceEngine(environment: String) {
     private var lastPublishedKey: String? = null
 
     val isSessionActive: Boolean get() = sessionActive
-    val sessionStartMs: Long? get() = sessionStartedAt
+    val sessionStartSeconds: Long? get() = sessionStartedAtSeconds
 
-    fun startSession(startedAtMs: Long, environment: String) {
+    fun startSession(startedAtSeconds: Long, environment: String) {
         sessionActive = true
-        sessionStartedAt = startedAtMs
+        sessionStartedAtSeconds = startedAtSeconds
         this.environment = environment
         command = CommandKind.NONE
         lastPublishedKey = null
@@ -29,7 +29,7 @@ class PresenceEngine(environment: String) {
 
     fun endSession() {
         sessionActive = false
-        sessionStartedAt = null
+        sessionStartedAtSeconds = null
         command = CommandKind.NONE
         fileName = null
         language = null
@@ -70,7 +70,7 @@ class PresenceEngine(environment: String) {
                 largeText = project,
                 smallImageKey = PresenceAssets.TOOL_TERMINAL,
                 smallText = "Terminal",
-                startTimestampMs = sessionStartedAt,
+                startTimestampSeconds = sessionStartedAtSeconds,
             )
             PresenceKind.RUNNING -> PresenceSnapshot(
                 kind = kind,
@@ -80,7 +80,7 @@ class PresenceEngine(environment: String) {
                 largeText = project,
                 smallImageKey = PresenceAssets.TOOL_TERMINAL,
                 smallText = "Terminal",
-                startTimestampMs = sessionStartedAt,
+                startTimestampSeconds = sessionStartedAtSeconds,
             )
             PresenceKind.CODING -> PresenceSnapshot(
                 kind = kind,
@@ -90,7 +90,7 @@ class PresenceEngine(environment: String) {
                 largeText = project,
                 smallImageKey = PresenceAssets.TOOL_EDITOR,
                 smallText = language ?: "Code",
-                startTimestampMs = sessionStartedAt,
+                startTimestampSeconds = sessionStartedAtSeconds,
             )
             PresenceKind.TERMINAL -> PresenceSnapshot(
                 kind = kind,
@@ -100,7 +100,7 @@ class PresenceEngine(environment: String) {
                 largeText = project,
                 smallImageKey = PresenceAssets.TOOL_TERMINAL,
                 smallText = "Terminal",
-                startTimestampMs = sessionStartedAt,
+                startTimestampSeconds = sessionStartedAtSeconds,
             )
             PresenceKind.EXPLORING -> PresenceSnapshot(
                 kind = kind,
@@ -110,7 +110,7 @@ class PresenceEngine(environment: String) {
                 largeText = project,
                 smallImageKey = PresenceAssets.TOOL_FILES,
                 smallText = "Files",
-                startTimestampMs = sessionStartedAt,
+                startTimestampSeconds = sessionStartedAtSeconds,
             )
             PresenceKind.IDLE -> null
         }

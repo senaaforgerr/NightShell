@@ -37,7 +37,7 @@ object DiscordPresenceController {
 
     val isConfigured: Boolean
         get() = BuildConfig.DISCORD_RICH_PRESENCE_AVAILABLE &&
-            isValidApplicationId(BuildConfig.DISCORD_APPLICATION_ID)
+            DiscordApplicationId.isValid(BuildConfig.DISCORD_APPLICATION_ID)
 
     val isActive: Boolean get() = runtime.isActive
 
@@ -87,9 +87,9 @@ object DiscordPresenceController {
         schedulePublish()
     }
 
-    fun onSessionStarted(startedAtMs: Long, workingMode: Int) {
+    fun onSessionStarted(startedAtSeconds: Long, workingMode: Int) {
         runtime.onSessionStarted(
-            startedAtMs = startedAtMs,
+            startedAtSeconds = startedAtSeconds,
             environment = PresenceText.environment(
                 android = workingMode == WorkingMode.ANDROID,
                 ubuntuVersion = Rootfs.UBUNTU_VERSION,
@@ -138,10 +138,4 @@ object DiscordPresenceController {
         handler.removeCallbacks(publishRunnable)
         handler.postDelayed(publishRunnable, DEBOUNCE_MS)
     }
-
-    private fun isValidApplicationId(value: String): Boolean =
-        value.isNotEmpty() &&
-            value.length <= 20 &&
-            value.all { it in '0'..'9' } &&
-            value.toULongOrNull() != 0UL
 }

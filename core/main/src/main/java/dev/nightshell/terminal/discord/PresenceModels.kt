@@ -39,7 +39,7 @@ data class PresenceSnapshot(
     val largeText: String,
     val smallImageKey: String,
     val smallText: String,
-    val startTimestampMs: Long?,
+    val startTimestampSeconds: Long?,
 ) {
     /** Stable identity used for duplicate suppression. */
     val key: String
@@ -51,6 +51,6 @@ data class PresenceSnapshot(
             append(largeText).append('\u0000')
             append(smallImageKey).append('\u0000')
             append(smallText).append('\u0000')
-            append(startTimestampMs ?: "")
+            append(startTimestampSeconds ?: "")
         }
 }

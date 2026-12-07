@@ -61,8 +61,8 @@ class DiscordPresenceRuntime(
         return ensureStarted()
     }
 
-    fun onSessionStarted(startedAtMs: Long, environment: String) {
-        engine.startSession(startedAtMs, environment)
+    fun onSessionStarted(startedAtSeconds: Long, environment: String) {
+        engine.startSession(startedAtSeconds, environment)
         if (settings.enabled && isSupported() && isDiscordInstalled() && backend.isAvailable()) {
             ensureStarted()
         }

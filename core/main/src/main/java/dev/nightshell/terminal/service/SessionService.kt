@@ -317,7 +317,7 @@ class SessionService : Service() {
         if (runningId != null && !discordSessionActive) {
             discordSessionActive = true
             val mode = sessionList[runningId] ?: Settings.working_Mode
-            DiscordPresenceController.onSessionStarted(System.currentTimeMillis(), mode)
+            DiscordPresenceController.onSessionStarted(System.currentTimeMillis() / 1000, mode)
         } else if (runningId == null && discordSessionActive) {
             discordSessionActive = false
             DiscordPresenceController.onSessionEnded()

@@ -166,7 +166,7 @@ fun EditorScreen(navController: NavController) {
         DiscordPresenceController.onEditorActive(
             fileName = tab?.file?.name,
             language = tab?.file?.name?.let { Languages.forFile(it).displayName },
-            projectName = tab?.path?.segments?.dropLast(1)?.firstOrNull(),
+            projectName = tab?.path?.segments?.dropLast(1)?.lastOrNull(),
         )
     }
 

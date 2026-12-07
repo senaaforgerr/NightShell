@@ -39,7 +39,7 @@ val discordApplicationIdValid: Boolean =
     discordApplicationId.isNotEmpty() &&
         discordApplicationId.length <= 20 &&
         discordApplicationId.all { it in '0'..'9' } &&
-        discordApplicationId.toULongOrNull() != 0UL
+        (discordApplicationId.toULongOrNull() ?: 0UL) != 0UL
 
 val discordBuildEnabled: Boolean = discordSdkAar != null && discordApplicationIdValid
 

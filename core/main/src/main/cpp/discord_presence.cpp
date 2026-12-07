@@ -29,7 +29,7 @@ struct Snapshot {
     std::string largeText;
     std::string smallImage;
     std::string smallText;
-    uint64_t startTimestampMs = 0;
+    uint64_t startTimestampSeconds = 0;
 };
 
 std::mutex g_mutex;
@@ -69,7 +69,6 @@ void ApplyPresence(discordpp::Client& client, const Snapshot& snapshot) {
     activity.SetName("NightShell");
     activity.SetDetails(snapshot.details);
     activity.SetState(snapshot.state);
-    activity.SetSupportedPlatforms(discordpp::ActivityGamePlatforms::Android);
 
     discordpp::ActivityAssets assets;
     assets.SetLargeImage(snapshot.largeImage);
@@ -78,9 +77,9 @@ void ApplyPresence(discordpp::Client& client, const Snapshot& snapshot) {
     if (!snapshot.smallText.empty()) assets.SetSmallText(snapshot.smallText);
     activity.SetAssets(std::optional<discordpp::ActivityAssets>(std::move(assets)));
 
-    if (snapshot.startTimestampMs != 0) {
+    if (snapshot.startTimestampSeconds != 0) {
         discordpp::ActivityTimestamps timestamps;
-        timestamps.SetStart(snapshot.startTimestampMs);
+        timestamps.SetStart(snapshot.startTimestampSeconds);
         activity.SetTimestamps(std::optional<discordpp::ActivityTimestamps>(std::move(timestamps)));
     }
 
@@ -183,7 +182,7 @@ Java_dev_nightshell_terminal_discord_DiscordPresenceNative_nativeStart(
     jstring largeText,
     jstring smallImage,
     jstring smallText,
-    jlong startTimestampMs) {
+    jlong startTimestampSeconds) {
     try {
         const uint64_t parsedId = ParseApplicationId(ToStdString(env, applicationId));
         if (parsedId == 0) return JNI_FALSE;
@@ -195,7 +194,7 @@ Java_dev_nightshell_terminal_discord_DiscordPresenceNative_nativeStart(
         snapshot.largeText = ToStdString(env, largeText);
         snapshot.smallImage = ToStdString(env, smallImage);
         snapshot.smallText = ToStdString(env, smallText);
-        snapshot.startTimestampMs = static_cast<uint64_t>(startTimestampMs);
+        snapshot.startTimestampSeconds = static_cast<uint64_t>(startTimestampSeconds);
 
         std::lock_guard<std::mutex> lock(g_mutex);
         if (g_workerRunning) {
@@ -238,7 +237,7 @@ Java_dev_nightshell_terminal_discord_DiscordPresenceNative_nativeUpdate(
     jstring largeText,
     jstring smallImage,
     jstring smallText,
-    jlong startTimestampMs) {
+    jlong startTimestampSeconds) {
     try {
         Snapshot snapshot;
         snapshot.details = ToStdString(env, details);
@@ -247,7 +246,7 @@ Java_dev_nightshell_terminal_discord_DiscordPresenceNative_nativeUpdate(
         snapshot.largeText = ToStdString(env, largeText);
         snapshot.smallImage = ToStdString(env, smallImage);
         snapshot.smallText = ToStdString(env, smallText);
-        snapshot.startTimestampMs = static_cast<uint64_t>(startTimestampMs);
+        snapshot.startTimestampSeconds = static_cast<uint64_t>(startTimestampSeconds);
 
         std::lock_guard<std::mutex> lock(g_mutex);
         if (!g_workerRunning) return;
