@@ -69,6 +69,7 @@ class App : Application(), ImageLoaderFactory {
                     deleteRecursively()
                 }
             }
+            UpdateManager(this@App).onUpdate()
         }
 
         // Font parsing touches a 2.47 MB asset. It is not needed for the first frame: the terminal
@@ -86,8 +87,6 @@ class App : Application(), ImageLoaderFactory {
         if (BuildConfig.DEBUG) {
             ANRWatchDog().start()
         }
-
-        UpdateManager(this).onUpdate()
 
         if (BuildConfig.DEBUG) {
             StrictMode.setVmPolicy(
