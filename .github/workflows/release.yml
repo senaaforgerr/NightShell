@@ -184,14 +184,21 @@ jobs:
           echo "VERSION_CODE=$VERSION_CODE" >> "$GITHUB_ENV"
 
           "$APKSIGNER" verify --verbose --print-certs "$APK"
+          # v2-only APKs print "V2 Signer: certificate SHA-256 digest: ..." while v1+v2
+          # APKs also print "Signer #1 certificate SHA-256 digest: ...". Match both.
           APK_CERT=$("$APKSIGNER" verify --print-certs "$APK" \
-            | sed -n 's/^Signer #1 certificate SHA-256 digest: //p' | head -1 \
+            | sed -n 's/.*certificate SHA-256 digest: //p' | head -1 \
             | tr -d ':' | tr '[:upper:]' '[:lower:]')
           KEYSTORE_CERT=$(keytool -list -v -keystore /tmp/xed.keystore -storetype PKCS12 \
             -storepass:env ANDROID_KEYSTORE_PASSWORD -alias "$ANDROID_KEY_ALIAS" \
             | sed -n 's/^[[:space:]]*SHA256: //p' | head -1 \
             | tr -d ':' | tr '[:upper:]' '[:lower:]')
-          test -n "$APK_CERT" && test -n "$KEYSTORE_CERT"
+          if [ -z "$APK_CERT" ] || [ -z "$KEYSTORE_CERT" ]; then
+            echo "::error::Could not read the APK or keystore certificate fingerprint."
+            exit 1
+          fi
+          echo "APK certificate SHA-256=$APK_CERT"
+          echo "Keystore certificate SHA-256=$KEYSTORE_CERT"
           [ "$APK_CERT" = "$KEYSTORE_CERT" ] || {
             echo "::error::APK certificate does not match the configured keystore."
             exit 1
