@@ -145,8 +145,20 @@ composition, the 2.47 MB font is parsed on an IO thread, and session setup waits
 terminal frame before writing scripts and forking proot. `terminal_visible` is also reported through
 `reportFullyDrawn()`.
 
-Discord diagnostics use `NightShellDiscord` and print the large/small image values and the SDK
-result type/code. Only public asset identifiers are logged, never terminal content.
+Rich Presence adds two marks when the feature is enabled:
+
+- `discord_sdk_prepare`: class initialization and native library loading, on the
+  `nightshell-discord-sdk` worker.
+- `discord_activity_attach`: the cheap `setEngineActivity` call on Main, after preparation.
+
+The SDK is never prepared from `Application.onCreate` or `Activity.onStart`. If the worker is still
+loading when the Activity starts, the attach is posted to Main and the UI keeps rendering.
+
+Discord diagnostics use `NightShellDiscord` and print the large/small image values, the SDK
+result type/code, the time spent preparing the SDK, the time spent creating the native client,
+the time the JNI start/stop calls held their caller, and how long after the worker started the
+first presence update was accepted. Only public asset identifiers are logged, never terminal
+content or paths.
 
 ## Tests
 
@@ -165,6 +177,10 @@ Pure JVM tests live in `core/main/src/test/java/dev/nightshell/terminal/discord/
 - missing SDK behaviour through the `PresenceBackend` seam
 - prepared large-image URL invariants (HTTPS, PNG, SDK length limit)
 - rootfs marker/version rules used by the cold-start check
+- SDK preparation never runs on the caller thread and the Activity hook never waits for it
+- only one preparation runs for concurrent Activity starts; a failed preparation is not retried
+- the newest Activity wins when it changes while preparation is in flight
+- a delayed start publishes the latest activity and keeps the pinned artwork
 
 Run them with the normal module test task:
 

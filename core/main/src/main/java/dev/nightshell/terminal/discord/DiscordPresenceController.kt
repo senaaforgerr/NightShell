@@ -7,6 +7,8 @@ import dev.nightshell.terminal.BuildConfig
 import dev.nightshell.terminal.ui.routes.MainActivityRoutes
 import dev.nightshell.terminal.ui.screens.settings.WorkingMode
 import dev.nightshell.terminal.ui.screens.terminal.Rootfs
+import java.util.concurrent.Executor
+import java.util.concurrent.Executors
 
 /**
  * Single Android entry point for Discord Rich Presence. Every hook checks the persisted setting
@@ -28,6 +30,32 @@ object DiscordPresenceController {
     )
     private val handler = Handler(Looper.getMainLooper())
     private val publishRunnable = Runnable { runtime.publish() }
+
+    /**
+     * The SDK's static initializer loads the multi-megabyte native library. That work used to run
+     * in `onStart` on Main and kept the first frame from being drawn, so cold starts with Rich
+     * Presence enabled showed a dark window for seconds. The worker prepares the SDK while the
+     * UI renders; only the cheap Activity attach runs on Main.
+     */
+    private val sdkWorker: Executor = Executors.newSingleThreadExecutor { runnable ->
+        Thread(runnable, "nightshell-discord-sdk").apply { isDaemon = true }
+    }
+
+    private val startup = PresenceStartup(
+        worker = sdkWorker,
+        main = Executor { runnable -> handler.post(runnable) },
+        prepare = { DiscordSdkBridge.prepare() && DiscordPresenceNative.load() },
+        attach = { activity ->
+            activityReady = false
+            DiscordSdkBridge.setEngineActivity(activity)
+        },
+        onAttached = {
+            activityReady = true
+            runtime.resumeIfEnabled()
+            schedulePublish()
+        },
+        isEnabled = { isConfigured && settings.enabled },
+    )
 
     @Volatile
     private var activityReady = false
@@ -55,36 +83,41 @@ object DiscordPresenceController {
         handler.removeCallbacks(publishRunnable)
         if (!enabled) {
             val result = runtime.setEnabled(false)
-            enabledCache = settings.enabled
+            enabledCache = false
             activityReady = false
             return result
         }
         if (!isConfigured) return false
-        if (!DiscordSdkBridge.setEngineActivity(activity)) {
+        if (startup.hasFailed) return false
+        if (startup.isReady) {
             activityReady = false
-            return false
+            if (!DiscordSdkBridge.setEngineActivity(activity)) return false
+            activityReady = true
+            val applied = runtime.setEnabled(true)
+            enabledCache = applied
+            if (applied) schedulePublish()
+            return applied
         }
-        activityReady = true
-        val applied = runtime.setEnabled(true)
-        enabledCache = settings.enabled
-        if (applied) schedulePublish()
-        return applied
+
+        // The SDK has not been prepared yet. Persist the choice and let the worker load it; doing
+        // the load here would block the UI thread exactly like the old onStart path.
+        if (!DiscordSdkBridge.isDiscordAppInstalled()) return false
+        settings.setEnabled(true)
+        enabledCache = true
+        activityReady = false
+        startup.onActivityAvailable(activity)
+        return true
     }
 
     /**
      * Called when an Activity is available. Re-applies a persisted enabled setting and refreshes
-     * the SDK's engine Activity after recreation. It never creates a presence while disabled.
+     * the SDK's engine Activity after recreation. It never creates a presence while disabled and
+     * never waits for the SDK to load.
      */
     fun onActivityAvailable(activity: Activity) {
         if (!settings.enabled || !isConfigured) return
-        if (!DiscordSdkBridge.setEngineActivity(activity)) {
-            activityReady = false
-            return
-        }
-        activityReady = true
-        if (!DiscordSdkBridge.isDiscordAppInstalled()) return
-        runtime.resumeIfEnabled()
-        schedulePublish()
+        activityReady = false
+        startup.onActivityAvailable(activity)
     }
 
     fun onSessionStarted(startedAtSeconds: Long, workingMode: Int) {

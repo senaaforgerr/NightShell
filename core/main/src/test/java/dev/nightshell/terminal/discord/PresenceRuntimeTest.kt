@@ -22,6 +22,7 @@ class PresenceRuntimeTest {
         var clears = 0
         var stops = 0
         var availabilityChecks = 0
+        var lastStart: PresenceSnapshot? = null
 
         override fun isAvailable(): Boolean {
             availabilityChecks++
@@ -30,6 +31,7 @@ class PresenceRuntimeTest {
 
         override fun start(snapshot: PresenceSnapshot): Boolean {
             starts++
+            lastStart = snapshot
             return startResult
         }
 
@@ -225,5 +227,59 @@ class PresenceRuntimeTest {
 
         assertTrue(f.runtime.isActive)
         assertEquals(1, f.backend.starts)
+    }
+
+    @Test
+    fun `a delayed start publishes the latest activity`() {
+        val f = Fixture(enabled = true, supportedInitially = false)
+        f.runtime.onSessionStarted(1_000, "Coding in Ubuntu 24.04")
+        f.runtime.onRoute(PresenceRoute.EDITOR)
+        f.runtime.onEditor("main.cpp", "C++", "demo")
+
+        f.supported = true
+        assertTrue(f.runtime.resumeIfEnabled())
+
+        assertEquals(1, f.backend.starts)
+        assertEquals(PresenceKind.CODING, f.backend.lastStart?.kind)
+        assertEquals("Editing main.cpp", f.backend.lastStart?.state)
+    }
+
+    @Test
+    fun `starting twice does not create a second backend session`() {
+        val f = Fixture()
+        f.runtime.onSessionStarted(1_000, "Coding in Ubuntu 24.04")
+        assertTrue(f.runtime.setEnabled(true))
+
+        f.runtime.onSessionStarted(2_000, "Coding in Ubuntu 24.04")
+
+        assertTrue(f.runtime.isActive)
+        assertEquals(1, f.backend.starts)
+    }
+
+    @Test
+    fun `disabling prevents later presence updates`() {
+        val f = Fixture()
+        f.runtime.onSessionStarted(1_000, "Coding in Ubuntu 24.04")
+        assertTrue(f.runtime.setEnabled(true))
+        assertFalse(f.runtime.setEnabled(false))
+
+        val updates = f.backend.updates
+        f.runtime.onRoute(PresenceRoute.FILES)
+
+        assertFalse(f.runtime.publish())
+        assertEquals(updates, f.backend.updates)
+        assertEquals(1, f.backend.clears)
+        assertEquals(1, f.backend.stops)
+    }
+
+    @Test
+    fun `started presence keeps the pinned artwork`() {
+        val f = Fixture()
+        f.runtime.onSessionStarted(1_000, "Coding in Ubuntu 24.04")
+        assertTrue(f.runtime.setEnabled(true))
+
+        assertEquals(PresenceAssets.LARGE, f.backend.lastStart?.largeImageKey)
+        assertEquals("", f.backend.lastStart?.smallImageKey)
+        assertEquals("", f.backend.lastStart?.smallText)
     }
 }
