@@ -148,7 +148,8 @@ repository and verifies its SHA-256 before building.
 Releases are built by `.github/workflows/release.yml` when a `v*` tag is pushed, or by a manual
 `workflow_dispatch` dry run. The workflow runs unit tests and verifies the signing certificate, the
 package identity, the version, the Discord native libraries, and the shrunk dex before it can
-publish. It attaches the APK and its SHA-256 checksum to the GitHub release.
+publish. It attaches the APK and its SHA-256 checksum to the GitHub release. See
+[docs/release.md](docs/release.md) for the required secrets and the tagging procedure.
 
 ## Project layout
 
