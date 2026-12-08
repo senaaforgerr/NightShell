@@ -1,6 +1,7 @@
 package dev.nightshell.terminal.discord
 
 import android.app.Activity
+import android.content.Context
 import android.os.SystemClock
 import android.util.Log
 import dev.nightshell.terminal.StartupTrace
@@ -49,11 +50,15 @@ object DiscordSdkBridge {
         return attached
     }
 
-    fun isDiscordAppInstalled(): Boolean = runCatching {
-        val nativeCalls = Class.forName(NATIVE_CALLS_CLASS)
-        nativeCalls.getMethod("isDiscordAppInstalled").invoke(null) as? Boolean ?: false
-    }.getOrElse {
-        Log.w(TAG, "Cannot check whether the Discord app is installed", it)
-        false
+    /**
+     * Checks the package list directly. The SDK helper for this calls
+     * `DiscordSocialSdkInit.getEngineActivity()`, and touching that class runs its static
+     * initializer, which loads the native SDK. This check also runs from the settings toggle, so it
+     * must not initialize the SDK on Main.
+     */
+    fun isDiscordAppInstalled(context: Context): Boolean = DISCORD_PACKAGES.any { packageName ->
+        runCatching { context.packageManager.getPackageInfo(packageName, 0) }.isSuccess
     }
+
+    private val DISCORD_PACKAGES = listOf("com.discord", "com.discord.debug")
 }

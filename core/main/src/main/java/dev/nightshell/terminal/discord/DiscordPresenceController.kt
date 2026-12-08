@@ -1,6 +1,7 @@
 package dev.nightshell.terminal.discord
 
 import android.app.Activity
+import android.content.Context
 import android.os.Handler
 import android.os.Looper
 import dev.nightshell.terminal.BuildConfig
@@ -26,7 +27,7 @@ object DiscordPresenceController {
         backend = DiscordNativeBackend(),
         engine = engine,
         isSupported = { isConfigured && activityReady },
-        isDiscordInstalled = { DiscordSdkBridge.isDiscordAppInstalled() },
+        isDiscordInstalled = { appContext?.let(DiscordSdkBridge::isDiscordAppInstalled) == true },
     )
     private val handler = Handler(Looper.getMainLooper())
     private val publishRunnable = Runnable { runtime.publish() }
@@ -61,6 +62,9 @@ object DiscordPresenceController {
     private var activityReady = false
 
     @Volatile
+    private var appContext: Context? = null
+
+    @Volatile
     private var enabledCache: Boolean? = null
 
     val isConfigured: Boolean
@@ -80,6 +84,7 @@ object DiscordPresenceController {
      * must stay off (unsupported build, missing application ID, Discord not installed).
      */
     fun setEnabled(activity: Activity, enabled: Boolean): Boolean {
+        appContext = activity.applicationContext
         handler.removeCallbacks(publishRunnable)
         if (!enabled) {
             val result = runtime.setEnabled(false)
@@ -101,7 +106,7 @@ object DiscordPresenceController {
 
         // The SDK has not been prepared yet. Persist the choice and let the worker load it; doing
         // the load here would block the UI thread exactly like the old onStart path.
-        if (!DiscordSdkBridge.isDiscordAppInstalled()) return false
+        if (!DiscordSdkBridge.isDiscordAppInstalled(activity)) return false
         settings.setEnabled(true)
         enabledCache = true
         activityReady = false
@@ -115,6 +120,7 @@ object DiscordPresenceController {
      * never waits for the SDK to load.
      */
     fun onActivityAvailable(activity: Activity) {
+        appContext = activity.applicationContext
         if (!settings.enabled || !isConfigured) return
         activityReady = false
         startup.onActivityAvailable(activity)
