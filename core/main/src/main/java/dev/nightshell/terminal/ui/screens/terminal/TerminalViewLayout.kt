@@ -1,6 +1,8 @@
 package dev.nightshell.terminal.ui.screens.terminal
 
+import android.os.SystemClock
 import android.view.KeyEvent
+import android.view.View
 import android.view.inputmethod.EditorInfo
 import android.widget.EditText
 import androidx.compose.foundation.layout.*
@@ -12,6 +14,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.widget.doOnTextChanged
@@ -19,13 +22,18 @@ import dev.nightshell.libcommons.child
 import dev.nightshell.libcommons.dpToPx
 import dev.nightshell.libcommons.localDir
 import dev.nightshell.settings.Settings
+import dev.nightshell.terminal.StartupTrace
+import dev.nightshell.terminal.discord.DiscordPresenceController
+import dev.nightshell.terminal.discord.TerminalCommandObserver
 import dev.nightshell.terminal.service.SessionService
 import dev.nightshell.terminal.ui.activities.terminal.MainActivity
 import dev.nightshell.terminal.ui.screens.terminal.virtualkeys.*
 import com.termux.terminal.TerminalColors
 import com.termux.view.TerminalView
+import kotlinx.coroutines.suspendCancellableCoroutine
 import java.io.FileInputStream
 import java.util.*
+import kotlin.coroutines.resume
 
 @Composable
 fun TerminalViewLayout(
@@ -35,6 +43,7 @@ fun TerminalViewLayout(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
+    val hostView = LocalView.current
     val service = sessionBinder.getService()
     val currentId = service.currentSession.value.first
 
@@ -95,7 +104,15 @@ fun TerminalViewLayout(
 
         LaunchedEffect(currentId, sessionBinder) {
             if (currentId.isBlank()) return@LaunchedEffect
+            TerminalCommandObserver.reset()
+            DiscordPresenceController.onTerminalSessionChanged()
+            // The first attach writes scripts and forks proot synchronously on Main. Let the app
+            // draw before that happens, so a cold start shows the terminal instead of a blank
+            // window while proot starts. Later session switches do not need the extra frame.
+            if (viewModel.terminalView?.mTermSession == null) hostView.awaitNextDraw()
+            val sessionStarted = SystemClock.uptimeMillis()
             viewModel.changeSession(context, sessionBinder, currentId)
+            StartupTrace.markDuration("session_attach", sessionStarted)
             viewModel.virtualKeysView?.virtualKeysViewClient =
                 viewModel.terminalView?.mTermSession?.let { VirtualKeysListener(it) }
         }
@@ -103,6 +120,19 @@ fun TerminalViewLayout(
         if (viewModel.showVirtualKeys) {
             VirtualKeysPager(viewModel)
         }
+    }
+}
+
+/**
+ * Waits until the next frame has been drawn. `withFrameNanos` alone resumes before that frame's
+ * traversal, so the continuation is posted to the view to run after the frame is submitted.
+ */
+private suspend fun View.awaitNextDraw() {
+    withFrameNanos { }
+    suspendCancellableCoroutine { continuation ->
+        val resume = Runnable { continuation.resume(Unit) }
+        post(resume)
+        continuation.invokeOnCancellation { removeCallbacks(resume) }
     }
 }
 

@@ -81,9 +81,13 @@ Download the latest APK from [Releases](https://github.com/senaaforgerr/NightShe
 | Release | `dev.nightshell.app` | NightShell | Release variant, no `-debug` suffix |
 | Debug (CI) | `dev.nightshell.app.debug` | NightShell-Debug | Can be installed next to the release |
 
-Release builds use the signing key configured for CI. When no signing properties are
-present, they fall back to the test key in this repository; see [Build](#build) for a
-production keystore.
+Release builds require production signing material and fail without it. The test key in this
+repository is used only by debug and benchmark builds; it is never a release fallback. See
+[Build](#build) for the signing inputs.
+
+`0.1.2 Beta` uses a new production signing key. If you are on `0.1.0` or `0.1.1`, uninstall the old
+build before installing it; the uninstall removes app data, including the Ubuntu rootfs. Later
+`0.1.2` beta builds update in place.
 
 Each release includes a `.sha256` file. Verify the download before installing:
 
@@ -133,12 +137,23 @@ the commit with `git rev-parse`.
 ./gradlew assembleRelease   # app/build/outputs/apk/release/app-release.apk
 ```
 
-Release signing reads `/tmp/signing.properties` on CI and falls back to the test key in
-`app/testkey.keystore` when no signing properties are present. Use your own keystore for a
-store release.
+Release signing reads `/tmp/signing.properties` and `/tmp/xed.keystore` by default; override the
+paths with `RELEASE_SIGNING_PROPERTIES` and `RELEASE_KEYSTORE_PATH`. A release build without them
+fails. There is no test-key fallback. A CI-only validation build may pass
+`-PskipReleaseSigning=true` to inspect the unsigned release variant; that flag must never be used
+to publish.
 
-Releases are built by `.github/workflows/release.yml` when a `v*` tag is pushed. The
-workflow attaches the APK and its SHA-256 checksum to the GitHub release.
+The Discord Social SDK is optional and proprietary. Supply
+`-PdiscordSdkAar=/path/discord_partner_sdk.aar` and
+`-PdiscordApplicationId=<snowflake>` to include it. Without both, the feature is hidden and no SDK
+or JNI code is packaged. The tagged release workflow downloads the AAR from the private build
+repository and verifies its SHA-256 before building.
+
+Releases are built by `.github/workflows/release.yml` when a `v*` tag is pushed, or by a manual
+`workflow_dispatch` dry run. The workflow runs unit tests and verifies the signing certificate, the
+package identity, the version, the Discord native libraries, and the shrunk dex before it can
+publish. It attaches the APK and its SHA-256 checksum to the GitHub release. See
+[docs/release.md](docs/release.md) for the required secrets and the tagging procedure.
 
 ## Project layout
 

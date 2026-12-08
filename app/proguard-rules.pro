@@ -225,7 +225,19 @@
 
 -dontwarn sun.security.x509.X509Key
 -dontobfuscate
--dontshrink
 -keepattributes *Annotation*
+
+# The terminal JNI libraries resolve Java methods by their exact Java_com_termux_* symbol names.
+-keep class com.termux.terminal.** { *; }
+
+# libnightshell_discord.so exports Java_dev_nightshell_terminal_discord_DiscordPresenceNative_*.
+-keep class dev.nightshell.terminal.discord.DiscordPresenceNative { *; }
+
+# The optional Discord SDK is only reached through Class.forName and getMethod.
+-keep class com.discord.** { *; }
+
+# androidx.startup instantiates these by the class names written in the manifest meta-data.
+-keep class androidx.emoji2.text.EmojiCompatInitializer { *; }
+-keep class androidx.profileinstaller.ProfileInstallerInitializer { *; }
 
 

@@ -25,8 +25,19 @@ object TerminalUtils {
     }
 
     fun init(context: Context) {
-        typeface = loadTypeface(context)
         hasCustomBackground.value = context.filesDir.child("background").exists()
+    }
+
+    /**
+     * Applies a typeface that was parsed off the main thread. Must run on the main thread; the
+     * active terminal is repainted because it may already have attached with the fallback.
+     */
+    fun applyTypeface(value: Typeface) {
+        typeface = value
+        activeView?.let { view ->
+            view.setTypeface(value)
+            view.onScreenUpdated()
+        }
     }
 
     /**

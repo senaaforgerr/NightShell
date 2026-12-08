@@ -12,6 +12,18 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
 
+    <!--
+        NightShell only publishes Rich Presence. The optional Discord Social SDK AAR is built for
+        voice and OAuth too, so strip the permissions those code paths bring in. Removing a
+        permission that is not present is a no-op for no-SDK builds.
+    -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" tools:node="remove" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" tools:node="remove" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" tools:node="remove" />
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" tools:node="remove" />
+    <uses-permission android:name="android.permission.BLUETOOTH" tools:node="remove" />
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" tools:node="remove" />
+
 
     <application
         android:name="dev.nightshell.terminal.App"
@@ -27,6 +39,14 @@
         android:supportsRtl="false"
         android:theme="@style/Theme.Karbon"
         tools:targetApi="tiramisu">
+
+        <!-- Presence-only integration: the SDK's voice/OAuth components are not used. -->
+        <service
+            android:name="com.discord.socialsdk.ForegroundService"
+            tools:node="remove" />
+        <activity
+            android:name="com.discord.socialsdk.AuthenticationActivity"
+            tools:node="remove" />
 
         <service android:name="dev.nightshell.terminal.service.SessionService"
             android:exported="false"

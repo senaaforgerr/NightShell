@@ -18,8 +18,8 @@ enum class ExecMode(val value: Int) {
 object Rootfs {
     const val ROOTFS_DIR = "ubuntu"
     const val ARCHIVE_NAME = "ubuntu-base.tar.gz"
-    const val MARKER_NAME = ".nightshell-rootfs"
-    const val UBUNTU_VERSION = "24.04"
+    const val MARKER_NAME = RootfsFiles.MARKER_NAME
+    const val UBUNTU_VERSION = RootfsFiles.UBUNTU_VERSION
 
     var isInstalled = mutableStateOf(false)
     var execMode = mutableStateOf(ExecMode.fromInt(Settings.exec_mode))
@@ -33,13 +33,23 @@ object Rootfs {
         isInstalled.value = isRootfsInstalled(context)
     }
 
-    fun isRootfsInstalled(context: Context): Boolean {
-        val rootfs = File(context.filesDir.parentFile, "local/$ROOTFS_DIR")
-        return File(rootfs, MARKER_NAME).isFile &&
-            File(rootfs, "etc/os-release").isFile &&
-            File(rootfs, "bin/bash").exists() &&
-            versionId(rootfs) == UBUNTU_VERSION
-    }
+    fun isRootfsInstalled(context: Context): Boolean =
+        RootfsFiles.isInstalled(File(context.filesDir.parentFile, "local/$ROOTFS_DIR"))
+}
+
+/**
+ * Filesystem-only installation check, kept Android-free so the real marker/version rules are
+ * covered by JVM tests. [Rootfs.isInstalled] starts false in every process; App checks this before
+ * the first composition so an installed rootfs never renders the setup screen first.
+ */
+internal object RootfsFiles {
+    const val MARKER_NAME = ".nightshell-rootfs"
+    const val UBUNTU_VERSION = "24.04"
+
+    fun isInstalled(rootfs: File): Boolean = File(rootfs, MARKER_NAME).isFile &&
+        File(rootfs, "etc/os-release").isFile &&
+        File(rootfs, "bin/bash").exists() &&
+        versionId(rootfs) == UBUNTU_VERSION
 
     /** Reads VERSION_ID so a rootfs from another release is reinstalled instead of reused. */
     private fun versionId(rootfs: File): String? = try {

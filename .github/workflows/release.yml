@@ -4,9 +4,15 @@ on:
   push:
     tags:
       - 'v*'
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish a GitHub release when the selected ref is a tag
+        type: boolean
+        default: false
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: release-${{ github.ref }}
@@ -14,16 +20,73 @@ concurrency:
 
 jobs:
   build-release:
-    name: Build and publish release APK
+    name: Build and verify release APK
     runs-on: ubuntu-24.04
     timeout-minutes: 45
+    permissions:
+      contents: write
+    env:
+      DISCORD_APPLICATION_ID: ${{ vars.DISCORD_APPLICATION_ID || '1579540610988245225' }}
+      EXPECTED_CERT_SHA256: ${{ vars.RELEASE_CERT_SHA256 }}
+      ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+      ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+      ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+      ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+      DISCORD_SDK_DEPLOY_KEY: ${{ secrets.DISCORD_SDK_DEPLOY_KEY }}
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Verify release context
+        env:
+          INPUT_PUBLISH: ${{ inputs.publish }}
+        run: |
+          set -euo pipefail
+          if [ "$GITHUB_REF_TYPE" = "tag" ]; then
+            echo "RELEASE_TAG=$GITHUB_REF_NAME" >> "$GITHUB_ENV"
+            if [ "$GITHUB_EVENT_NAME" = "push" ]; then
+              echo "PUBLISH=true" >> "$GITHUB_ENV"
+            else
+              echo "PUBLISH=${INPUT_PUBLISH:-false}" >> "$GITHUB_ENV"
+            fi
+            git fetch origin main --no-tags
+            TAG_COMMIT=$(git rev-parse "$GITHUB_SHA^{commit}")
+            MAIN_COMMIT=$(git rev-parse origin/main)
+            if [ "$TAG_COMMIT" != "$MAIN_COMMIT" ]; then
+              echo "::error::$GITHUB_REF_NAME must point at the current origin/main tip."
+              exit 1
+            fi
+          else
+            echo "RELEASE_TAG=" >> "$GITHUB_ENV"
+            echo "PUBLISH=${INPUT_PUBLISH:-false}" >> "$GITHUB_ENV"
+          fi
+
+      - name: Require release credentials
+        run: |
+          set -euo pipefail
+          missing=0
+          for name in \
+            ANDROID_KEYSTORE_BASE64 \
+            ANDROID_KEYSTORE_PASSWORD \
+            ANDROID_KEY_ALIAS \
+            ANDROID_KEY_PASSWORD \
+            DISCORD_SDK_DEPLOY_KEY; do
+            if [ -z "${!name:-}" ]; then
+              echo "::error::$name is not configured."
+              missing=1
+            fi
+          done
+          if [ "$missing" -ne 0 ]; then
+            echo "::error::Refusing to build a release without production signing and the Discord SDK."
+            exit 1
+          fi
 
       - name: Set up JDK 21
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
         with:
           java-version: '21'
           distribution: 'temurin'
@@ -42,26 +105,212 @@ jobs:
             "ndk;29.0.13846066" \
             "cmake;3.22.1" > /dev/null
 
-      - name: Grant execute permission for gradlew
-        run: chmod +x gradlew
+      - name: Configure release signing
+        run: |
+          set -euo pipefail
+          umask 077
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 -d > /tmp/xed.keystore
+          test -s /tmp/xed.keystore
+          printf 'keyAlias=%s\nkeyPassword=%s\nstorePassword=%s\n' \
+            "$ANDROID_KEY_ALIAS" "$ANDROID_KEY_PASSWORD" "$ANDROID_KEYSTORE_PASSWORD" \
+            > /tmp/signing.properties
+          keytool -list -keystore /tmp/xed.keystore -storetype PKCS12 \
+            -storepass:env ANDROID_KEYSTORE_PASSWORD \
+            -alias "$ANDROID_KEY_ALIAS" > /dev/null
+
+      - name: Checkout Discord Social SDK
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          repository: senaaforgerr/nightshell-sdk-build
+          ref: discord-sdk
+          path: discord-sdk-src
+          ssh-key: ${{ secrets.DISCORD_SDK_DEPLOY_KEY }}
+          persist-credentials: false
+
+      - name: Verify Discord Social SDK
+        run: |
+          set -euo pipefail
+          AAR="$GITHUB_WORKSPACE/discord-sdk-src/discord-sdk/discord_partner_sdk.aar"
+          test -s "$AAR"
+          echo "ea4c080cc7c5ddeccab58f3bdf5682a3e18a7a84a815bb0f33609bfcafba3f99  $AAR" \
+            | sha256sum -c -
+          echo "DISCORD_SDK_AAR=$AAR" >> "$GITHUB_ENV"
+
+      - name: Run unit tests
+        run: ./gradlew :core:main:testDebugUnitTest --stacktrace
 
       - name: Build release APK
-        run: ./gradlew assembleRelease --stacktrace
+        run: |
+          set -euo pipefail
+          ./gradlew :app:assembleRelease \
+            -PdiscordSdkAar="$DISCORD_SDK_AAR" \
+            -PdiscordApplicationId="$DISCORD_APPLICATION_ID" \
+            --stacktrace
+
+      - name: Verify release APK
+        run: |
+          set -euo pipefail
+          APK=app/build/outputs/apk/release/app-release.apk
+          test -f "$APK"
+          AAPT2="$ANDROID_HOME/build-tools/37.0.0/aapt2"
+          APKSIGNER="$ANDROID_HOME/build-tools/37.0.0/apksigner"
+          BADGING=$("$AAPT2" dump badging "$APK")
+          printf '%s\n' "$BADGING" | head -3
+          if printf '%s\n' "$BADGING" | grep -q 'application-debuggable'; then
+            echo "::error::Release APK is debuggable."
+            exit 1
+          fi
+          if ! printf '%s\n' "$BADGING" | grep -q "package: name='dev.nightshell.app'"; then
+            echo "::error::Unexpected applicationId."
+            exit 1
+          fi
+          VERSION_CODE=$(printf '%s\n' "$BADGING" | sed -n "s/.*versionCode='\([0-9]*\)'.*/\1/p" | head -1)
+          VERSION_NAME=$(printf '%s\n' "$BADGING" | sed -n "s/.*versionName='\([^']*\)'.*/\1/p" | head -1)
+          test -n "$VERSION_CODE" && test -n "$VERSION_NAME"
+          echo "versionCode=$VERSION_CODE versionName=$VERSION_NAME"
+          [ "$VERSION_CODE" -gt 2 ]
+          if [ -n "${RELEASE_TAG:-}" ]; then
+            [ "$VERSION_NAME" = "${RELEASE_TAG#v}" ] || {
+              echo "::error::versionName $VERSION_NAME does not match $RELEASE_TAG."
+              exit 1
+            }
+          else
+            case "$VERSION_NAME" in
+              *-beta*) ;;
+              *) echo "::error::Dry runs must build a beta versionName."; exit 1 ;;
+            esac
+          fi
+          echo "VERSION_NAME=$VERSION_NAME" >> "$GITHUB_ENV"
+          echo "VERSION_CODE=$VERSION_CODE" >> "$GITHUB_ENV"
+
+          "$APKSIGNER" verify --verbose --print-certs "$APK"
+          # v2-only APKs print "V2 Signer: certificate SHA-256 digest: ..." while v1+v2
+          # APKs also print "Signer #1 certificate SHA-256 digest: ...". Match both.
+          APK_CERT=$("$APKSIGNER" verify --print-certs "$APK" \
+            | sed -n 's/.*certificate SHA-256 digest: //p' | head -1 \
+            | tr -d ':' | tr '[:upper:]' '[:lower:]')
+          KEYSTORE_CERT=$(keytool -list -v -keystore /tmp/xed.keystore -storetype PKCS12 \
+            -storepass:env ANDROID_KEYSTORE_PASSWORD -alias "$ANDROID_KEY_ALIAS" \
+            | sed -n 's/^[[:space:]]*SHA256: //p' | head -1 \
+            | tr -d ':' | tr '[:upper:]' '[:lower:]')
+          if [ -z "$APK_CERT" ] || [ -z "$KEYSTORE_CERT" ]; then
+            echo "::error::Could not read the APK or keystore certificate fingerprint."
+            exit 1
+          fi
+          echo "APK certificate SHA-256=$APK_CERT"
+          echo "Keystore certificate SHA-256=$KEYSTORE_CERT"
+          [ "$APK_CERT" = "$KEYSTORE_CERT" ] || {
+            echo "::error::APK certificate does not match the configured keystore."
+            exit 1
+          }
+          if [ -n "${EXPECTED_CERT_SHA256:-}" ]; then
+            EXPECTED=$(printf '%s' "$EXPECTED_CERT_SHA256" | tr -d ':' | tr '[:upper:]' '[:lower:]')
+            [ "$APK_CERT" = "$EXPECTED" ] || {
+              echo "::error::APK certificate does not match RELEASE_CERT_SHA256."
+              exit 1
+            }
+          fi
+          echo "certificate SHA-256=$APK_CERT"
+
+          for abi in arm64-v8a armeabi-v7a x86 x86_64; do
+            unzip -Z1 "$APK" | grep -qx "lib/$abi/libdiscord_partner_sdk.so" || {
+              echo "::error::Missing Discord SDK for $abi."; exit 1; }
+            unzip -Z1 "$APK" | grep -qx "lib/$abi/libnightshell_discord.so" || {
+              echo "::error::Missing Discord JNI bridge for $abi."; exit 1; }
+          done
+          unzip -Z1 "$APK" | grep -qx 'lib/arm64-v8a/libproot.so'
+          unzip -Z1 "$APK" | grep -qx 'lib/arm64-v8a/libtermux.so'
+
+          DEXES=$(unzip -Z1 "$APK" | grep -E '^classes[0-9]*\.dex$')
+          test -n "$DEXES"
+          for needle in \
+            '1579540610988245225' \
+            'https://raw.githubusercontent.com/senaaforgerr/NightShell/81d31ea857d573a45f9c6c39d1da02e1f13e6236/assets/discord/presence.png' \
+            'com/discord/socialsdk' \
+            "build=$(git rev-parse --short=8 HEAD)"; do
+            found=0
+            for dex in $DEXES; do
+              if unzip -p "$APK" "$dex" | grep -aqF "$needle"; then
+                found=1
+                break
+              fi
+            done
+            if [ "$found" -ne 1 ]; then
+              echo "::error::Release dex is missing: $needle"
+              exit 1
+            fi
+          done
+
+          DEX_COUNT=$(printf '%s\n' "$DEXES" | wc -l)
+          DEX_BYTES=$(unzip -l "$APK" | awk '/classes[0-9]*\.dex$/ {s+=$1} END {print s+0}')
+          echo "dex files=$DEX_COUNT total=$((DEX_BYTES / 1024 / 1024)) MB"
+          [ "$DEX_COUNT" -le 2 ]
+          [ "$DEX_BYTES" -le 12582912 ]
+
+          if "$AAPT2" dump permissions "$APK" \
+            | grep -qE 'RECORD_AUDIO|BLUETOOTH_CONNECT|FOREGROUND_SERVICE_MICROPHONE|MODIFY_AUDIO_SETTINGS'; then
+            echo "::error::Discord voice/OAuth permissions leaked into the release APK."
+            exit 1
+          fi
+          if "$AAPT2" dump xmltree "$APK" --file AndroidManifest.xml \
+            | grep -qE 'com\.discord\.socialsdk\.(ForegroundService|AuthenticationActivity)'; then
+            echo "::error::Discord voice/OAuth components leaked into the release APK."
+            exit 1
+          fi
 
       - name: Prepare release assets
         run: |
-          version="${GITHUB_REF_NAME#v}"
-          cp app/build/outputs/apk/release/app-release.apk "NightShell-${version}.apk"
-          sha256sum "NightShell-${version}.apk" > "NightShell-${version}.apk.sha256"
+          set -euo pipefail
+          ASSET="NightShell-${VERSION_NAME}.apk"
+          cp app/build/outputs/apk/release/app-release.apk "$ASSET"
+          sha256sum "$ASSET" > "$ASSET.sha256"
+          echo "ASSET=$ASSET" >> "$GITHUB_ENV"
 
-      - name: Publish GitHub release
+      - name: Upload release APK
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: NightShell-Release-${{ env.VERSION_NAME }}
+          path: |
+            NightShell-*.apk
+            NightShell-*.apk.sha256
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Publish pre-release
+        if: env.RELEASE_TAG != '' && env.PUBLISH == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          version="${GITHUB_REF_NAME#v}"
-          gh release create "$GITHUB_REF_NAME" \
-            "NightShell-${version}.apk" \
-            "NightShell-${version}.apk.sha256" \
-            --repo "$GITHUB_REPOSITORY" \
-            --title "NightShell ${version}" \
-            --generate-notes
+          set -euo pipefail
+          tag="$RELEASE_TAG"
+          version="${tag#v}"
+          notes="docs/releases/${tag}.md"
+          test -f "$notes" || {
+            echo "::error::Missing release notes: $notes"
+            exit 1
+          }
+          cp "$notes" "$RUNNER_TEMP/notes.md"
+          sha=$(cut -d' ' -f1 "$ASSET.sha256")
+          {
+            echo
+            echo "## Checksum"
+            echo
+            echo '```'
+            echo "$sha  $ASSET"
+            echo '```'
+          } >> "$RUNNER_TEMP/notes.md"
+          case "$version" in
+            *-beta*)
+              base=${version%-beta*}
+              suffix=${version#"$base"-beta}
+              title="NightShell $base Beta${suffix:+ ${suffix#.}}"
+              ;;
+            *)
+              title="NightShell $version"
+              ;;
+          esac
+          args=(--repo "$GITHUB_REPOSITORY" --verify-tag --title "$title" --notes-file "$RUNNER_TEMP/notes.md")
+          case "$version" in
+            *-*) args+=(--prerelease) ;;
+          esac
+          gh release create "$tag" "$ASSET" "$ASSET.sha256" "${args[@]}"

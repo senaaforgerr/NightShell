@@ -1,8 +1,41 @@
 # Changelog
 
-<!-- Draft prepared locally for the stable release. Not published yet. -->
+## NightShell 0.1.2 Beta — Discord Rich Presence
 
-## Nightly Shell 0.1.1 — Stable Maintenance Release
+### Added
+
+- Optional Discord Rich Presence, off by default and controlled under Settings → Discord.
+- Smart activity detection for build/run commands, the editor, the file browser, and terminal
+  sessions. Raw commands, paths, file contents, and terminal output are never published.
+- Presence updates reuse the session start timestamp.
+- High-contrast 1024x1024 presence artwork served from a pinned public URL.
+- Debug-only startup traces for cold-start measurements.
+
+### Fixed
+
+- Cold start and dark screen caused by an unshrunk debug artifact: 19 dex files and 67.6 MB were
+  reduced to 1 dex and about 8 MB with R8, keeping JNI and Discord classes.
+- Rootfs installation is checked before the first composition, so the setup screen no longer
+  flashes on cold start.
+- Legacy update cleanup and Discord SDK preparation run off the main thread.
+- Discord presence timestamps and packaging.
+- Small images that were not present in the Discord portal could make Discord reject the activity;
+  they are omitted until all keys exist.
+- Discord voice/OAuth permissions and components are stripped from the APK.
+
+### Compatibility
+
+- `versionName`: `0.1.2-beta`
+- `versionCode`: `3`
+- `applicationId` and namespace are unchanged: `dev.nightshell.app`.
+- Signing: `0.1.2 Beta` moves from the public test key to a production key. Users on `0.1.0` or
+  `0.1.1` must uninstall once before installing; this deletes NightShell app data, including the
+  Ubuntu rootfs. Back up files first.
+- Once `0.1.2-beta` is installed, later beta builds signed with the same key update in place and
+  keep the rootfs, sessions, settings, and installed packages.
+- This is a pre-release. Stable `0.1.2` will follow after beta feedback.
+
+## NightShell 0.1.1 — Stable Maintenance Release
 
 ### Fixed
 
