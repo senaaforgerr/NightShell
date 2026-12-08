@@ -38,7 +38,7 @@ class PresenceStartupTest {
         var attachResult: (String) -> Boolean = { true }
         val activities = mutableListOf<String>()
 
-        val startup = PresenceStartup(
+        val startup = PresenceStartup<String>(
             worker = worker,
             main = main,
             prepare = {
@@ -176,7 +176,7 @@ class PresenceStartupTest {
         val main = Executors.newSingleThreadExecutor()
         val caller = Executors.newSingleThreadExecutor()
         try {
-            val startup = PresenceStartup(
+            val startup = PresenceStartup<String>(
                 worker = worker,
                 main = main,
                 prepare = {

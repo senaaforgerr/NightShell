@@ -41,7 +41,7 @@ object DiscordPresenceController {
         Thread(runnable, "nightshell-discord-sdk").apply { isDaemon = true }
     }
 
-    private val startup = PresenceStartup(
+    private val startup = PresenceStartup<Activity>(
         worker = sdkWorker,
         main = Executor { runnable -> handler.post(runnable) },
         prepare = { DiscordSdkBridge.prepare() && DiscordPresenceNative.load() },
