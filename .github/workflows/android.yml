@@ -67,6 +67,24 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+      - name: Build perf APK (R8 shrink check)
+        run: ./gradlew :app:assemblePerf --stacktrace
+
+      - name: Report perf APK dex size
+        run: |
+          APK=$(find app/build/outputs/apk/perf -name '*.apk' | head -1)
+          test -n "$APK"
+          ls -lh "$APK"
+          unzip -l "$APK" | awk '/classes[0-9]*\.dex$/ {n++; s+=$1} END {printf "dex files=%d total=%.1f MB\n", n, s/1048576}'
+
+      - name: Upload perf APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: NightShell-Perf-Check
+          path: app/build/outputs/apk/perf/*.apk
+          if-no-files-found: error
+          retention-days: 14
+
       - name: Build release APK (no publish)
         if: ${{ inputs.build_release }}
         run: ./gradlew assembleRelease --stacktrace

@@ -94,6 +94,21 @@ android {
             versionNameSuffix = "-DEBUG"
             resValue("string","app_name","NightShell-Debug")
         }
+        // Same package and test key as debug, so it installs over the debug build and keeps app
+        // data, but non-debuggable and shrunk with R8. This is the delivery/benchmark build.
+        create("perf") {
+            applicationIdSuffix = ".debug"
+            versionNameSuffix = "-PERF"
+            isDebuggable = false
+            isMinifyEnabled = true
+            isShrinkResources = false
+            signingConfig = signingConfigs.getByName("debug")
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro"
+            )
+            resValue("string","app_name","NightShell-Perf")
+            matchingFallbacks += listOf("release")
+        }
     }
 
     
