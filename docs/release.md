@@ -11,10 +11,13 @@ artifact, and only then publishes a GitHub pre-release.
 | `ANDROID_KEYSTORE_PASSWORD` | Keystore password |
 | `ANDROID_KEY_ALIAS` | Release key alias |
 | `ANDROID_KEY_PASSWORD` | Release key password |
-| `DISCORD_SDK_TOKEN` | Token with read access to the private `nightshell-sdk-build` release asset |
+| `DISCORD_SDK_DEPLOY_KEY` | Private half of a read-only SSH deploy key for `nightshell-sdk-build` |
 
-Create `DISCORD_SDK_TOKEN` as a fine-grained token scoped to `senaaforgerr/nightshell-sdk-build`
-with **Contents: read** only. Do not reuse a personal token with broader scopes.
+The Discord Social SDK lives in the private `senaaforgerr/nightshell-sdk-build` repository on the
+`discord-sdk` branch at `discord-sdk/discord_partner_sdk.aar`. To rotate access, generate an
+ed25519 key pair, add the public key as a **read-only** deploy key on that repository, and store the
+private key as `DISCORD_SDK_DEPLOY_KEY` in this repository. Do not use a personal access token with
+account-wide scopes.
 
 ## Optional repository variables
 
@@ -53,7 +56,12 @@ use `v0.1.2-beta.1`, `v0.1.2-beta.2`, and bump `versionCode` every time.
 
 ## Signing migration
 
-`v0.1.0` and `v0.1.1` were signed with the public Android test key. Android refuses an in-place
-update when the certificate changes. If the production key is different, users must uninstall the
-old build once; that removes app data, including the Ubuntu rootfs. Decide this before publishing a
-beta, and state it in the release notes.
+`v0.1.0` and `v0.1.1` were signed with the public Android test key. `v0.1.2-beta` uses a new
+production key with certificate SHA-256
+`2ab1f84c59dad741c0ae4eff30ae88be73ac152282737bd4318a91aea24d10f1`. Android refuses an in-place
+update when the certificate changes, so users of the two older releases must uninstall once; that
+removes app data, including the Ubuntu rootfs.
+
+The production keystore and its properties are stored in the repository's Actions secrets and
+backed up outside the repository. Never commit them. Losing the key means future APKs can no longer
+update installed `0.1.2-beta` builds; rotating it requires another one-time uninstall.

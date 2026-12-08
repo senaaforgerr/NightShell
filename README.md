@@ -85,6 +85,10 @@ Release builds require production signing material and fail without it. The test
 repository is used only by debug and benchmark builds; it is never a release fallback. See
 [Build](#build) for the signing inputs.
 
+`0.1.2 Beta` uses a new production signing key. If you are on `0.1.0` or `0.1.1`, uninstall the old
+build before installing it; the uninstall removes app data, including the Ubuntu rootfs. Later
+`0.1.2` beta builds update in place.
+
 Each release includes a `.sha256` file. Verify the download before installing:
 
 ```bash

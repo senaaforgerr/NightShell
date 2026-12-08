@@ -28,7 +28,11 @@
 - `versionName`: `0.1.2-beta`
 - `versionCode`: `3`
 - `applicationId` and namespace are unchanged: `dev.nightshell.app`.
-- Rootfs, sessions, settings, and installed packages are preserved when the signing key matches.
+- Signing: `0.1.2 Beta` moves from the public test key to a production key. Users on `0.1.0` or
+  `0.1.1` must uninstall once before installing; this deletes NightShell app data, including the
+  Ubuntu rootfs. Back up files first.
+- Once `0.1.2-beta` is installed, later beta builds signed with the same key update in place and
+  keep the rootfs, sessions, settings, and installed packages.
 - This is a pre-release. Stable `0.1.2` will follow after beta feedback.
 
 ## NightShell 0.1.1 — Stable Maintenance Release
